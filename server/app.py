@@ -235,6 +235,9 @@ class InstantRequest(BaseModel):
     level: Literal[68, 95, 99] = 95
 
 
+from roughcv.surrogate import default as _surrogate  # noqa: E402
+
+_surrogate()  # load the weights at startup so the first request is not slowed down
 INSTANT_COST_PER_STRIKE = 1_000  # path-step units; ~1/1000 of a small Monte Carlo run
 
 
@@ -242,13 +245,12 @@ INSTANT_COST_PER_STRIKE = 1_000  # path-step units; ~1/1000 of a small Monte Car
 def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
     """Neural surrogate of the rough Bergomi Monte Carlo engine: implied vols and prices in
     milliseconds, with split-conformal error bars. Out-of-range inputs get 422."""
-    from roughcv.surrogate import default
     if any(k <= 0 for k in req.strikes):
         raise HTTPException(422, "strikes must be positive")
     cost = meter(info, len(req.strikes), INSTANT_COST_PER_STRIKE)
     t0 = time.perf_counter()
     try:
-        out = default().price(req.H, req.eta, req.rho, req.xi, req.T, req.strikes, S0=req.S0, r=req.r,
+        out = _surrogate().price(req.H, req.eta, req.rho, req.xi, req.T, req.strikes, S0=req.S0, r=req.r,
                               kind=req.payoff, level=req.level)
     except ValueError as e:
         raise HTTPException(422, str(e) + " (/v1/price/rough-bergomi)")

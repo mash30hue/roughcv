@@ -111,7 +111,7 @@ class Surrogate:
             c = F * ndtr(d1) - K * ndtr(d1 - v)
             return df * (c if kind == "call" else c - F + K)
         # price is increasing in vol, so the iv band maps to a price band
-        return {"strike": K, "iv": m, "iv_low": lo_iv, "iv_high": hi_iv, "price": black(m),
+        return {"strikes": K, "iv": m, "iv_low": lo_iv, "iv_high": hi_iv, "price": black(m),
                 "price_low": black(lo_iv), "price_high": black(hi_iv), "level": level}
 
 

@@ -122,6 +122,7 @@ def test_instant_rough_bergomi(key):
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["model"].startswith("rbergomi-surrogate") and len(d["iv"]) == 5
+    assert d["strikes"] == [0.8, 0.9, 1.0, 1.1, 1.2]  # the playground renderer reads d.strikes
     for lo, m, hi, plo, p, phi in zip(d["iv_low"], d["iv"], d["iv_high"], d["price_low"], d["price"], d["price_high"]):
         assert 0 < lo <= m <= hi < 1 and plo <= p <= phi
     assert d["iv"][0] > d["iv"][2] > d["iv"][4] * 0.9      # negative skew
