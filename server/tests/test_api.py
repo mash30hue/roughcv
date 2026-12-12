@@ -153,3 +153,24 @@ def test_demo_smile_is_keyless_and_rate_limited():
         last = client.post("/v1/demo/instant-smile", json=body)
     assert last.status_code == 429
     appmod._DEMO_HITS.clear()
+
+
+def test_instant_greeks_and_calibrate(key):
+    h = {"X-API-Key": key}
+    r = client.post("/v1/instant/rough-bergomi/greeks", headers=h,
+                    json={"H": 0.1, "eta": 1.9, "rho": -0.9, "xi": 0.04, "T": 0.5, "strikes": [0.9, 1.0, 1.1]})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert len(d["delta"]) == 3 and all(0 < x < 1 for x in d["delta"]) and all(x > 0 for x in d["gamma"])
+    sm = client.post("/v1/instant/rough-bergomi", headers=h, json={"H": 0.12, "eta": 1.6, "rho": -0.75, "xi": 0.05,
+                     "T": 0.5, "strikes": [0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1]}).json()
+    sm2 = client.post("/v1/instant/rough-bergomi", headers=h, json={"H": 0.12, "eta": 1.6, "rho": -0.75, "xi": 0.05,
+                      "T": 1.0, "strikes": [0.8, 0.9, 1.0, 1.1, 1.2]}).json()
+    quotes = [{"T": 0.5, "K": k, "iv": v} for k, v in zip(sm["strikes"], sm["iv"])]
+    quotes += [{"T": 1.0, "K": k, "iv": v} for k, v in zip(sm2["strikes"], sm2["iv"])]
+    c = client.post("/v1/calibrate/rough-bergomi", headers=h, json={"quotes": quotes})
+    assert c.status_code == 200, c.text
+    p = c.json()["params"]
+    assert abs(p["rho"] + 0.75) < 0.02 and abs(p["xi"] / 0.05 - 1) < 0.02
+    bad = client.post("/v1/calibrate/rough-bergomi", headers=h, json={"quotes": [{"T": 0.5, "K": 1.0}] * 4})
+    assert bad.status_code == 422

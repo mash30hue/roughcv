@@ -32,14 +32,14 @@ Z_BINS = (-1.5, 1.2)       # Mondrian conformal bins in z (deep OTM put | middle
 H_BIN = 0.12               # ... crossed with small / larger H
 
 
-def scale_inputs(X: np.ndarray, box: np.ndarray) -> np.ndarray:
+def scale_inputs(X: np.ndarray, box: np.ndarray, dtype=np.float32) -> np.ndarray:
     """Raw rows (H, eta, rho, xi, T, z) -> 5 network inputs, roughly in [-1, 1]."""
     X = np.asarray(X, dtype=np.float64)
     H, eta, rho, xi, T, z = X.T
     (hlo, hhi), (rlo, rhi) = box[0], box[2]
     u = lambda v, lo, hi: 2.0 * (v - lo) / (hi - lo) - 1.0
     return np.column_stack([u(H, hlo, hhi), u(np.log(eta * T ** H), *LOG_ETA_T), u(rho, rlo, rhi),
-                            u(np.log(xi * T), *LOG_V0), (z + 0.25) / 2.25]).astype(np.float32)
+                            u(np.log(xi * T), *LOG_V0), (z + 0.25) / 2.25]).astype(dtype)
 
 
 def bins(X) -> np.ndarray:
@@ -75,6 +75,97 @@ class Surrogate:
             outs.append(np.sqrt(np.asarray(X, dtype=float)[:, 3]) * np.exp(h[:, 0].astype(np.float64)))
         o = np.stack(outs)
         return o.mean(0), o.std(0)
+
+    def predict_grad(self, X):
+        """(mean iv, ensemble std, d mean-iv / d raw inputs) for raw rows (H, eta, rho, xi, T, z).
+
+        Exact backpropagation through each network in float64 (no finite differences).
+        The gradient has shape (n, 6): columns H, eta, rho, xi, T, z, each partial taken
+        with the other five raw inputs held fixed."""
+        X = np.asarray(X, dtype=np.float64)
+        H, eta, rho, xi, T, z = X.T
+        S = scale_inputs(X, self.box, np.float64)
+        n = len(X)
+        (hlo, hhi), (rlo, rhi) = self.box[0], self.box[2]
+        c0, c2 = 2.0 / (hhi - hlo), 2.0 / (rhi - rlo)
+        c1 = 2.0 / (LOG_ETA_T[1] - LOG_ETA_T[0])
+        c3 = 2.0 / (LOG_V0[1] - LOG_V0[0])
+        # J[i, a, b] = d scaled_a / d raw_b
+        J = np.zeros((n, 5, 6))
+        J[:, 0, 0] = c0
+        J[:, 1, 0], J[:, 1, 1], J[:, 1, 4] = c1 * np.log(T), c1 / eta, c1 * H / T
+        J[:, 2, 2] = c2
+        J[:, 3, 3], J[:, 3, 4] = c3 / xi, c3 / T
+        J[:, 4, 5] = 1.0 / 2.25
+        ivs, grads = [], []
+        for net in self.layers:
+            h, g = S, np.broadcast_to(np.eye(5), (n, 5, 5)).copy()   # g = d h / d scaled
+            for i, (W, b) in enumerate(net):
+                W, b = W.astype(np.float64), b.astype(np.float64)
+                a = h @ W + b
+                g = g @ W
+                if i < len(net) - 1:
+                    sg = 1.0 / (1.0 + np.exp(-a))
+                    h = a * sg
+                    g = g * (sg * (1.0 + a * (1.0 - sg)))[:, None, :]
+                else:
+                    h = a
+            out = h[:, 0]
+            iv = np.sqrt(xi) * np.exp(out)
+            dout = np.einsum("na,nab->nb", g[:, :, 0], J)        # d out / d raw
+            d_iv = iv[:, None] * dout
+            d_iv[:, 3] += iv / (2.0 * xi)                          # iv = sqrt(xi) exp(out)
+            ivs.append(iv)
+            grads.append(d_iv)
+        o = np.stack(ivs)
+        return o.mean(0), o.std(0), np.mean(grads, axis=0)
+
+    def greeks(self, H, eta, rho, xi, T, strikes, S0=1.0, r=0.0, kind="call"):
+        """Price sensitivities of the surrogate price, smile-consistent.
+
+        Spot moves with the model parameters held fixed, so the smile moves with the
+        forward (sticky moneyness) and delta includes the skew term.  Model-parameter
+        Greeks are partials at fixed strike, spot and the other parameters.
+        Returns per-strike arrays: delta, gamma, vega_xi (dP/dxi), dP_dH, dP_deta,
+        dP_drho, theta (-dP/dT, per year), and the smile slope d iv / d log K."""
+        K = np.atleast_1d(np.asarray(strikes, dtype=float))
+        sq = math.sqrt(xi * T)
+        F = S0 * math.exp(r * T)
+        z = np.log(K / F) / sq
+        self.check(H, eta, rho, xi, T, z)
+        df = math.exp(-r * T)
+
+        def core(S0_):
+            F_ = S0_ * math.exp(r * T)
+            z_ = np.log(K / F_) / sq
+            X = np.column_stack([np.tile([H, eta, rho, xi, T], (len(K), 1)), z_])
+            iv, _, g = self.predict_grad(X)
+            v = iv * math.sqrt(T)
+            d1 = (np.log(F_ / K) + 0.5 * v * v) / v
+            pdf = np.exp(-0.5 * d1 * d1) / math.sqrt(2 * math.pi)
+            vega = df * F_ * pdf * math.sqrt(T)                     # dP/d iv (same for put)
+            div_dS = g[:, 5] * (-1.0 / (S0_ * sq))                  # through z
+            delta = ndtr(d1) + vega * div_dS
+            if kind == "put":
+                delta = delta - 1.0
+            return iv, g, d1, vega, delta, z_
+        iv, g, d1, vega, delta, z = core(S0)
+        h = 1e-3 * S0
+        gamma = (core(S0 + h)[4] - core(S0 - h)[4]) / (2 * h)
+        # total partials at fixed K: z depends on xi and T
+        div_dxi = g[:, 3] + g[:, 5] * (-z / (2 * xi))
+        div_dT = g[:, 4] + g[:, 5] * (-z / (2 * T) - r / sq)
+        v = iv * math.sqrt(T)
+        pdf = np.exp(-0.5 * d1 * d1) / math.sqrt(2 * math.pi)
+        # dP/dT at fixed K, S0: P = e^{-rT} C(F(T), K, v(T)), v = iv sqrt(T)
+        C = F * ndtr(d1) - K * ndtr(d1 - v)
+        dv_dT = iv / (2 * math.sqrt(T)) + math.sqrt(T) * div_dT
+        dP_dT = -r * df * C + df * (ndtr(d1) * r * F + F * pdf * dv_dT)
+        if kind == "put":
+            dP_dT = dP_dT - r * K * df
+        return {"strikes": K, "iv": iv, "delta": delta, "gamma": gamma, "vega_xi": vega * div_dxi,
+                "dP_dH": vega * g[:, 0], "dP_deta": vega * g[:, 1], "dP_drho": vega * g[:, 2],
+                "theta": -dP_dT, "vega_iv": vega, "skew": g[:, 5] / sq}
 
     def half_width(self, X, s, level=95):
         """Conformal half-width in vol: q[bin] * (ensemble std + eps)."""

@@ -260,6 +260,73 @@ def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
             "path_steps": cost}
 
 
+@app.post("/v1/instant/rough-bergomi/greeks")
+def instant_rough_bergomi_greeks(req: InstantRequest, info: dict = Depends(auth)):
+    """Greeks of the instant model: delta, gamma (smile-consistent, sticky moneyness), dP/dxi,
+    dP/dH, dP/deta, dP/drho, theta (-dP/dT per year) and smile slope d iv / d log K.
+    Exact gradients through the networks, checked against Monte Carlo bump-and-reprice."""
+    if any(k <= 0 for k in req.strikes):
+        raise HTTPException(422, "strikes must be positive")
+    cost = meter(info, len(req.strikes), 2 * INSTANT_COST_PER_STRIKE)
+    t0 = time.perf_counter()
+    try:
+        out = _surrogate().greeks(req.H, req.eta, req.rho, req.xi, req.T, req.strikes, S0=req.S0, r=req.r,
+                                  kind=req.payoff)
+    except ValueError as e:
+        raise HTTPException(422, str(e) + " (/v1/price/rough-bergomi)")
+    keys.charge(info["key_hash"], cost)
+    res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
+    return {"model": "rbergomi-surrogate-v1", "payoff": req.payoff, **res,
+            "latency_ms": round(1000 * (time.perf_counter() - t0), 2), "path_steps": cost}
+
+
+class Quote(BaseModel):
+    T: float = Field(..., gt=0, description="maturity in years")
+    K: float = Field(..., gt=0, description="strike")
+    iv: float | None = Field(None, gt=0, lt=5, description="market implied vol (give iv or price)")
+    price: float | None = Field(None, gt=0, description="market option price (discounted)")
+    kind: Literal["call", "put"] = "call"
+    spread: float | None = Field(None, gt=0, lt=1, description="bid-ask half-width in vol units (0.005 = 0.5 vol pt)")
+
+
+class CalibrateRequest(BaseModel):
+    quotes: list[Quote] = Field(..., min_length=4, max_length=400)
+    S0: float = Field(1.0, gt=0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    q: float = Field(0.0, ge=-0.1, le=0.5, description="dividend yield, used when forwards are not given")
+    forwards: dict[str, float] | None = Field(None, description='optional forward per maturity, e.g. {"0.25": 5012.3}')
+    xi_mode: Literal["flat", "per_maturity"] = "flat"
+    profile: bool = Field(True, description="profile likelihood 95% interval for H")
+
+
+CALIBRATE_COST = 50_000
+
+
+def _calibrate(req: CalibrateRequest) -> dict:
+    from roughcv.calibrate import calibrate
+    if len({qq.T for qq in req.quotes}) > 12:
+        raise HTTPException(422, "at most 12 maturities")
+    if any(qq.iv is None and qq.price is None for qq in req.quotes):
+        raise HTTPException(422, "each quote needs iv or price")
+    try:
+        return calibrate([qq.model_dump() for qq in req.quotes], S0=req.S0, r=req.r, q=req.q,
+                         forwards={float(k): v for k, v in (req.forwards or {}).items()} or None,
+                         xi_mode=req.xi_mode, profile=req.profile)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/v1/calibrate/rough-bergomi")
+def calibrate_rough_bergomi(req: CalibrateRequest, info: dict = Depends(auth)):
+    """Fit rough Bergomi (H, eta, rho, xi) to your option quotes in well under a second, using the
+    instant model. Returns parameters with error bars (profile-likelihood interval for H),
+    residuals per quote, excluded quotes with reasons, and butterfly-arbitrage flags."""
+    cost = meter(info, 1, CALIBRATE_COST)
+    out = _calibrate(req)
+    keys.charge(info["key_hash"], cost)
+    return {**out, "path_steps": cost}
+
+
 # ---------------------------------------------------------------- keyless demo
 # The instant model costs microseconds, so the landing page can call it without a key.
 # Per-IP sliding-window limit keeps the free host safe; Monte Carlo endpoints still need a key.
