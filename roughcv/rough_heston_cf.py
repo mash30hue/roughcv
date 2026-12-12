@@ -37,14 +37,24 @@ def rough_heston_cf(u, H, lam, theta, nu, rho, V0, T, n_steps=200):
     w[0] = 0.0
     w[1:] = (m + 1.0) ** (alpha + 1.0) + (m - 1.0) ** (alpha + 1.0) - 2.0 * m ** (alpha + 1.0)
     c_a = dt ** alpha / gamma(alpha + 2.0)
+    # Semi-implicit corrector (Gemini G17): the product-trapezoid step
+    #   h = c_a (a0 F0 + conv + c0 + c1 h + c2 h^2)
+    # is solved exactly as a quadratic A h^2 - B h + rhs = 0 (A = c_a c2, B = 1 - c_a c1), taking the
+    # root continuous with h_j (the small root 2 rhs / (B + D), sign of D aligned with B to avoid
+    # cancellation). Unlike the explicit predictor this stays finite at large |u| for small H.
+    A = c_a * c2
+    B = 1.0 - c_a * c1
     h = np.zeros((n_steps + 1, u.size), dtype=np.complex128)
     F = np.zeros_like(h)
     F[0] = c0
     for j in range(n_steps):
-        h_pred = b[j::-1] @ F[: j + 1]
-        F_pred = c0 + c1 * h_pred + c2 * h_pred * h_pred
         conv = w[j:0:-1] @ F[1: j + 1] if j > 0 else 0.0
-        hj = c_a * (a0[j] * F[0] + conv + F_pred)
+        rhs = c_a * (a0[j] * F[0] + conv + c0)
+        D = np.sqrt(B * B - 4.0 * A * rhs)
+        D = np.where(np.real(np.conj(B) * D) < 0.0, -D, D)
+        r1 = 2.0 * rhs / (B + D)
+        r2 = (B + D) / (2.0 * A)
+        hj = np.where(np.abs(r1 - h[j]) <= np.abs(r2 - h[j]), r1, r2)
         h[j + 1] = hj
         F[j + 1] = c0 + c1 * hj + c2 * hj * hj
     I1 = dt * (0.5 * h[0] + h[1:-1].sum(axis=0) + 0.5 * h[-1])           # I^1 h(T), trapezoid
