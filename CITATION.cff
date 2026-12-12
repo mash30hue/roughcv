@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use roughcv, please cite it as below."
+title: "roughcv: Monte Carlo pricing with provable variance reduction"
+type: software
+authors:
+  - family-names: Sharma
+    given-names: Maheep
+    orcid: "https://orcid.org/0009-0002-2174-2161"
+version: 1.0.0
+date-released: 2026-12-12
+license: Apache-2.0
+repository-code: "https://github.com/mash30hue/roughcv"
+url: "https://roughcv.onrender.com"
+keywords:
+  - monte carlo
+  - variance reduction
+  - control variates
+  - rough volatility
+  - quantitative finance
