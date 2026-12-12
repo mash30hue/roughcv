@@ -98,6 +98,17 @@ pre{margin:8px 0 0;padding:12px 14px;background:var(--bg);border:1px solid var(-
 .author-links{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-family:var(--font-mono);font-size:.84rem}
 footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--font-mono);font-size:.82rem;color:var(--muted)}
 @media (max-width:860px){.demo-grid,.two-col{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.nav{gap:14px;font-size:.85rem}}
+.mkt-tabs{display:flex;gap:6px;margin:16px 0 0;flex-wrap:wrap}
+.mkt-tab{background:var(--bg);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:6px 12px;font-family:var(--font-mono);font-size:.82rem;cursor:pointer}
+.mkt-tab.active{color:var(--text);border-color:var(--accent)}
+.live-grid{display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start;margin-top:14px}
+.ptable{width:100%;font-family:var(--font-mono);font-size:.84rem}.ptable td{padding:7px 4px;border-bottom:1px solid var(--border)}.ptable td:last-child{text-align:right;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-family:var(--font-mono);font-size:.74rem;color:var(--muted);margin-top:8px}.legend i{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:middle}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
+.plan{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:18px}.plan.featured{border-color:rgba(88,166,255,.55)}
+.plan .price{font-family:var(--font-mono);font-size:1.15rem;margin:4px 0 10px}.plan ul{margin:0;padding-left:18px;color:var(--muted);font-size:.9rem}.plan li{margin-bottom:6px}
+.cta{margin-top:20px;padding:16px 18px;border:1px solid var(--border-strong);border-radius:8px;background:var(--panel-alt)}
+@media (max-width:860px){.live-grid,.plans{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -106,8 +117,10 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <a class="brand" href="/">roughcv</a>
 <nav class="nav" aria-label="Primary">
 <a href="#demo">Live demo</a>
+<a href="#live">Today's smile</a>
 <a href="/playground">Playground</a>
 <a href="/docs">API</a>
+<a href="#pricing">Pricing</a>
 <a href="#papers">Papers</a>
 <a href="https://github.com/mash30hue/roughcv" rel="noopener">GitHub</a>
 </nav>
@@ -159,6 +172,25 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 </div>
 </section>
 
+<section id="live">
+<div class="wrap">
+<h2>Today's index smiles, calibrated in under a second</h2>
+<p class="muted">Every 30 minutes during market hours, roughcv calibrates rough Bergomi (H, eta, rho, and a forward variance level per maturity) to the delayed option chain of each index using the AI model. Dots are market implied vols from mid quotes; lines are the fitted model. Data is free, delayed and unofficial: a demonstration, not a trading signal.</p>
+<div class="mkt-tabs" role="tablist"><button type="button" class="mkt-tab active" data-sym="spx">S&amp;P 500 (SPX)</button><button type="button" class="mkt-tab" data-sym="nifty">NIFTY 50</button><button type="button" class="mkt-tab" data-sym="banknifty">NIFTY Bank</button></div>
+<div class="live-grid">
+<div class="panel"><svg id="live-svg" class="smile-svg" viewBox="0 0 680 380" role="img" aria-label="Market implied vols and fitted rough Bergomi smiles"></svg><div class="legend" id="live-legend"></div></div>
+<div class="panel"><h3 id="live-title">Loading&hellip;</h3><table class="ptable"><tbody id="live-params"></tbody></table><p class="muted" id="live-meta" style="margin-top:12px;font-size:.8rem"></p></div>
+</div>
+<details style="margin-top:16px"><summary>Calibrate to your own quotes (API)</summary><pre>import httpx
+quotes = [{"T": 0.25, "K": 95.0, "iv": 0.231}, {"T": 0.25, "K": 100.0, "iv": 0.205},
+          {"T": 1.0, "K": 90.0, "iv": 0.236},  {"T": 1.0, "K": 110.0, "iv": 0.181}]  # or "price" + "kind"
+r = httpx.post("https://roughcv.onrender.com/v1/calibrate/rough-bergomi",
+               headers={"X-API-Key": KEY}, json={"quotes": quotes, "S0": 100.0, "r": 0.04})
+fit = r.json()   # params, stderr, H_interval95, residuals per quote, warnings
+print(fit["params"], fit["H_interval95"], fit["rmse_vol_pts"])</pre></details>
+</div>
+</section>
+
 <section id="mc">
 <div class="wrap">
 <h2>Monte Carlo with provable variance reduction</h2>
@@ -199,10 +231,23 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])</pre>
 <div class="panel">
 <h3>Hosted API</h3>
 <p class="muted">Metered endpoints with API keys for the Monte Carlo engines and the instant AI model. Nothing to install.</p>
-<p>API keys: <a href="https://github.com/mash30hue/roughcv/issues" rel="noopener">request one by opening an issue on GitHub</a>.</p>
+<p>API keys are issued by the author: <a href="#pricing">see plans and how to request one</a>.</p>
 <div class="hero-actions" style="margin-top:16px"><a class="btn" href="/docs">API reference</a><a class="btn" href="/playground">Browser playground</a></div>
 </div>
 </div>
+</div>
+</section>
+
+<section id="pricing">
+<div class="wrap">
+<h2>API access and plans</h2>
+<p class="muted">The instant AI-model demo stays free and keyless. API keys for Monte Carlo, Greeks and calibration are issued by Maheep Sharma, with billing arranged by email.</p>
+<div class="plans">
+<div class="plan"><h3>Free</h3><div class="price">0 USD / month</div><ul><li>Small monthly path-step quota for evaluation</li><li>All Monte Carlo and AI-model endpoints</li><li>Email support</li></ul></div>
+<div class="plan featured"><h3>Pro</h3><div class="price">49 USD / month</div><ul><li>Larger monthly path-step quota for individual research</li><li>Rough Bergomi, Heston, American and Hawkes endpoints, Greeks and calibration</li><li>Direct email support from the author</li><li>Free for academic research on request</li></ul></div>
+<div class="plan"><h3>Team</h3><div class="price">299 USD / month</div><ul><li>Higher monthly path-step quota for desks and research groups</li><li>Priority support and onboarding</li><li>Input on model and endpoint priorities</li></ul></div>
+</div>
+<div class="cta">To request a key, email <a href="mailto:maheep@makviacapital.com?subject=roughcv%20API%20key%20request">maheep@makviacapital.com</a> with your name, affiliation, intended use and plan. Academic researchers: write from your institutional address to request a free Pro key.</div>
 </div>
 </section>
 
@@ -375,6 +420,52 @@ function renderChart(d) {
   hit.addEventListener("mousemove", move); hit.addEventListener("touchmove", move, {passive: true}); hit.addEventListener("mouseleave", leave); hit.addEventListener("touchend", leave);
 }
 renderChart(DEFAULT);
+})();
+// ---------------------------------------------------------------- today's smiles
+(function () {
+  const BASE = "https://raw.githubusercontent.com/mash30hue/roughcv/live-data/live/out/";
+  const COLORS = ["#58a6ff", "#3fb950", "#d29922", "#f778ba", "#a371f7", "#79c0ff", "#ffa657"];
+  const svg = document.getElementById("live-svg"); if (!svg) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const mk = function (t, a, txt) { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+  const cache = {};
+  function row(name, val, err) { const tr = document.createElement("tr"); const a = document.createElement("td"); a.textContent = name; const b = document.createElement("td"); b.textContent = val; const c = document.createElement("td"); c.textContent = err || ""; tr.append(a, b, c); return tr; }
+  function show(sym) {
+    document.querySelectorAll(".mkt-tab").forEach(function (b) { b.classList.toggle("active", b.dataset.sym === sym); });
+    const title = document.getElementById("live-title"), tb = document.getElementById("live-params"), meta = document.getElementById("live-meta"), leg = document.getElementById("live-legend");
+    const done = function (d) {
+      svg.replaceChildren(); tb.replaceChildren(); leg.replaceChildren();
+      if (!d) { title.textContent = "No fit published yet"; meta.textContent = "The scheduled job has not produced a fit for this index yet (sources can be unavailable outside market hours). Try another tab."; return; }
+      title.textContent = d.name;
+      const p = d.params, e = d.stderr;
+      tb.append(row("H", p.H.toFixed(3), d.H_interval95 ? "95%: " + d.H_interval95[0].toFixed(2) + " to " + d.H_interval95[1].toFixed(2) : ""),
+                row("eta", p.eta.toFixed(2), "± " + e.eta.toFixed(2)), row("rho", p.rho.toFixed(3), "± " + e.rho.toFixed(3)),
+                row("fit RMSE", d.rmse_vol_pts.toFixed(2) + " vol pts", d.n_quotes_used + " quotes"), row("fit time", d.fit_ms + " ms", ""));
+      meta.textContent = "As of " + d.as_of_utc + (d.quote_type ? " (" + d.quote_type + ")" : "") + " · spot " + d.spot.toLocaleString() + " " + d.currency + " · " + d.source + ". " + (d.warnings && d.warnings.length ? "Note: " + d.warnings.join("; ") + ". " : "") + d.note;
+      const W = 680, H = 380, pad = {l: 52, r: 16, t: 16, b: 42}, pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+      let xs = [], ys = [];
+      d.maturities.forEach(function (m) { xs = xs.concat(m.market.moneyness, m.model.moneyness); ys = ys.concat(m.market.iv); });
+      const lm = xs.map(Math.log), xMin = Math.min.apply(null, d.maturities.map(function (m) { return Math.min.apply(null, m.market.moneyness); })), xMax = Math.max.apply(null, d.maturities.map(function (m) { return Math.max.apply(null, m.market.moneyness); }));
+      const yMin = Math.max(0, Math.min.apply(null, ys) * 100 - 2), yMax = Math.max.apply(null, ys) * 100 + 2;
+      const X = function (k) { return pad.l + (Math.log(k) - Math.log(xMin)) / (Math.log(xMax) - Math.log(xMin)) * pw; }, Y = function (v) { return pad.t + (1 - (v * 100 - yMin) / (yMax - yMin)) * ph; };
+      for (let i = 0; i <= 5; i++) { const v = yMin + i * (yMax - yMin) / 5, y = pad.t + (1 - i / 5) * ph; svg.append(mk("line", {x1: pad.l, x2: W - pad.r, y1: y, y2: y, stroke: "#21262d"}), mk("text", {x: pad.l - 8, y: y + 4, "text-anchor": "end", fill: "#8b949e", "font-size": 11, "font-family": "monospace"}, v.toFixed(0) + "%")); }
+      [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3].filter(function (k) { return k >= xMin && k <= xMax; }).forEach(function (k) { svg.append(mk("text", {x: X(k), y: H - pad.b + 18, "text-anchor": "middle", fill: "#8b949e", "font-size": 11, "font-family": "monospace"}, k.toFixed(1))); });
+      svg.append(mk("text", {x: pad.l + pw / 2, y: H - 6, "text-anchor": "middle", fill: "#8b949e", "font-size": 12}, "Strike / forward"));
+      d.maturities.forEach(function (m, j) {
+        const c = COLORS[j % COLORS.length];
+        const pts = m.model.moneyness.map(function (k, i) { return [k, m.model.iv[i]]; }).filter(function (q) { return q[0] >= xMin && q[0] <= xMax; });
+        svg.append(mk("path", {d: pts.map(function (q, i) { return (i ? "L" : "M") + X(q[0]).toFixed(1) + "," + Y(q[1]).toFixed(1); }).join(""), fill: "none", stroke: c, "stroke-width": 2}));
+        m.market.moneyness.forEach(function (k, i) { svg.append(mk("circle", {cx: X(k), cy: Y(m.market.iv[i]), r: 2.6, fill: c, "fill-opacity": 0.85})); });
+        const li = document.createElement("span"); const sw = document.createElement("i"); sw.style.background = c; li.append(sw, document.createTextNode(m.expiry + " (" + (m.T * 12).toFixed(1) + " mo)")); leg.append(li);
+      });
+    };
+    if (sym in cache) return done(cache[sym]);
+    title.textContent = "Loading…";
+    fetch(BASE + sym + ".json", {cache: "no-cache"}).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (d) { cache[sym] = d; done(d); });
+  }
+  document.querySelectorAll(".mkt-tab").forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.sym); }); });
+  show("spx");
 })();
 </script>
 </body>

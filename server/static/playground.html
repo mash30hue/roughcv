@@ -125,6 +125,14 @@ const ENDPOINTS = [
   {name: "Hawkes order flow", method: "POST", path: "/v1/estimate/hawkes", needsKey: true, fields: [
     ["mu", "mu", "list", "1,1"], ["alpha", "alpha", "matrix", "[[0.6,0.3],[0.3,0.6]]"], ["beta", "beta", "matrix", "[[2.5,2.5],[2.5,2.5]]"], ["T", "T", "num", 10],
     ["functional", "functional", "select", "imbalance_squared", ["imbalance_squared", "imbalance_call", "count"]], ["n_fit", "n_fit", "int", 2000], ["n_test", "n_test", "int", 2000]]},
+  {name: "Greeks (AI model)", method: "POST", path: "/v1/instant/rough-bergomi/greeks", needsKey: true, fields: [
+    ["H", "H", "num", 0.1, 0.04, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 3, 0.05], ["rho", "rho", "num", -0.9, -0.95, -0.1, 0.01],
+    ["xi", "xi", "num", 0.04, 0.01, 0.16, 0.005], ["T", "T", "num", 0.5, 0.1, 2, 0.05], ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5],
+    ["strikes", "strikes", "list", "85,90,95,100,105,110"], ["payoff", "payoff", "select", "put", ["put", "call"]]]},
+  {name: "Calibrate to quotes (AI model)", method: "POST", path: "/v1/calibrate/rough-bergomi", needsKey: true, fields: [
+    ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
+    ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5],
+    ["xi_mode", "xi_mode", "select", "flat", ["flat", "per_maturity"]]]},
   {name: "My usage", method: "GET", path: "/v1/usage", needsKey: true, fields: []}
 ];
 const PRESETS = [
@@ -310,7 +318,9 @@ function run() {
         if (data && typeof data.latency_ms === "number") srv = " · model " + data.latency_ms.toFixed(2) + " ms";
         else if (data && typeof data.seconds === "number") srv = " · server " + data.seconds.toFixed(2) + " s";
         statusLine.textContent = "Done in " + (net / 1000).toFixed(2) + " s" + srv + (demo ? " · keyless demo" : "");
-        if (cur === 0) renderInstant(data, body, net); else if (cur === 5) renderUsage(data); else renderMC(data, body);
+        const pth = ENDPOINTS[cur].path;
+        if (cur === 0) renderInstant(data, body, net); else if (pth === "/v1/usage") renderUsage(data);
+        else if (pth.indexOf("/greeks") > 0) renderGreeks(data); else if (pth.indexOf("/calibrate/") > 0) renderCalib(data); else renderMC(data, body);
       });
     })
     .catch(function (err) { showError("Network error: " + err.message + " (the free server may be waking up; try again in a minute)"); statusLine.textContent = "Network error"; })
@@ -434,6 +444,41 @@ function renderMC(d, body) {
     });
     wrap.appendChild(svg); tabResults.appendChild(wrap);
   }
+}
+function simpleTable(head, rows) {
+  const wrap = document.createElement("div"); wrap.className = "table-scroll"; wrap.style.overflowX = "auto";
+  const t = document.createElement("table"); t.className = "res-table"; const tr = document.createElement("tr");
+  head.forEach(function (h) { const th = document.createElement("th"); th.textContent = h; tr.appendChild(th); }); const th0 = document.createElement("thead"); th0.appendChild(tr); t.appendChild(th0);
+  const tb = document.createElement("tbody"); rows.forEach(function (r) { const x = document.createElement("tr"); r.forEach(function (c) { const td = document.createElement("td"); td.textContent = c; x.appendChild(td); }); tb.appendChild(x); }); t.appendChild(tb);
+  wrap.appendChild(t); return wrap;
+}
+function renderGreeks(d) {
+  tabResults.textContent = "";
+  const cards = document.createElement("div"); cards.className = "cards";
+  cards.appendChild(card("Model time", d.latency_ms + " ms", "exact gradients through the networks"));
+  cards.appendChild(card("Payoff", d.payoff || "", d.strikes.length + " strikes"));
+  tabResults.appendChild(cards);
+  const f = function (v, n) { return Number(v).toFixed(n); };
+  tabResults.appendChild(simpleTable(["K", "vol %", "delta", "gamma", "dP/dxi", "dP/dH", "dP/deta", "dP/drho", "theta /yr", "skew dσ/dlnK"],
+    d.strikes.map(function (k, i) { return [String(k), f(100 * d.iv[i], 2), f(d.delta[i], 4), f(d.gamma[i], 5), f(d.vega_xi[i], 3), f(d.dP_dH[i], 4), f(d.dP_deta[i], 4), f(d.dP_drho[i], 4), f(d.theta[i], 3), f(d.skew[i], 3)]; })));
+  const n = document.createElement("p"); n.className = "status-line"; n.style.marginTop = "10px";
+  n.textContent = "Delta and gamma move the smile with the forward (sticky moneyness). Model-parameter Greeks are partials at fixed strike and spot.";
+  tabResults.appendChild(n);
+}
+function renderCalib(d) {
+  tabResults.textContent = "";
+  const p = d.params, e = d.stderr, cards = document.createElement("div"); cards.className = "cards";
+  cards.appendChild(card("H", Number(p.H).toFixed(3), d.H_interval95 ? "95% interval " + d.H_interval95[0].toFixed(3) + " to " + d.H_interval95[1].toFixed(3) : ""));
+  cards.appendChild(card("eta", Number(p.eta).toFixed(3), "± " + Number(e.eta).toFixed(3)));
+  cards.appendChild(card("rho", Number(p.rho).toFixed(3), "± " + Number(e.rho).toFixed(3)));
+  cards.appendChild(card("xi", typeof p.xi === "number" ? Number(p.xi).toFixed(4) : Object.keys(p.xi).map(function (k) { return k + ": " + Number(p.xi[k]).toFixed(4); }).join(", "), typeof e.xi === "number" ? "± " + Number(e.xi).toFixed(4) : "per maturity"));
+  cards.appendChild(card("Fit RMSE", Number(d.rmse_vol_pts).toFixed(3) + " vol pts", d.n_quotes_used + " quotes, max " + Number(d.max_abs_residual_vol_pts).toFixed(3)));
+  cards.appendChild(card("Fit time", Math.round(d.fit_ms) + " ms", "4 starts + H profile"));
+  tabResults.appendChild(cards);
+  if (d.warnings && d.warnings.length) { const w = document.createElement("div"); w.className = "alert visible"; w.style.display = "block"; w.style.marginBottom = "12px"; w.textContent = "Warnings: " + d.warnings.join("; "); tabResults.appendChild(w); }
+  tabResults.appendChild(simpleTable(["T", "K", "market vol %", "model vol %", "residual (vol pts)", "model 95% band (vol pts)", "note"],
+    d.quotes.map(function (q) { return [String(q.T), String(q.K), q.market_iv == null ? "" : (100 * q.market_iv).toFixed(2), q.model_iv == null ? "" : (100 * q.model_iv).toFixed(2),
+      q.residual_vol_pts == null ? "" : q.residual_vol_pts.toFixed(3), q.model_band95_vol_pts == null ? "" : "± " + q.model_band95_vol_pts.toFixed(3), q.excluded || (q.clipped ? "clipped to model range" : "")]; })));
 }
 function renderUsage(d) {
   tabResults.textContent = "";

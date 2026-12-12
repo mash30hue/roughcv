@@ -101,14 +101,15 @@ def fetch_spx():
         ch = tk.option_chain(lab)
         c = ch.calls.set_index("strike")[["bid", "ask", "lastPrice"]]
         p = ch.puts.set_index("strike")[["bid", "ask", "lastPrice"]]
-        j = c.join(p, how="inner", lsuffix="_c", rsuffix="_p").sort_index()
+        j = c.add_suffix("_c").join(p.add_suffix("_p"), how="inner").sort_index()
         j = j[(j.index > 0.5 * spot) & (j.index < 1.5 * spot)]
         K = j.index.to_numpy(float)
         cols = [j[col].to_numpy(float) for col in ("bid_c", "ask_c", "bid_p", "ask_p", "lastPrice_c", "lastPrice_p")]
         try:
             out.append((lab, T, *smile_from_chain(K, *cols[:4], T, cols[4], cols[5])))
         except ValueError as e:
-            print("skip", lab, e)
+            print("skip", lab, e, "| strikes", len(K), "call bid>0", int((cols[0] > 0).sum()), "put bid>0", int((cols[2] > 0).sum()),
+                  "call last>0", int((cols[4] > 0).sum()), "put last>0", int((cols[5] > 0).sum()), "calls", len(c), "puts", len(p))
         time.sleep(0.5)
     return {"symbol": "SPX", "name": "S&P 500 index options", "source": "Yahoo Finance via yfinance (delayed, unofficial)",
             "spot": spot, "currency": "USD"}, out
