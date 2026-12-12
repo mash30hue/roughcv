@@ -1,5 +1,7 @@
 # roughcv 1.0
 
+**Live playground and API: https://roughcv.onrender.com** (free instance, first request after idle takes up to a minute to wake).
+
 Monte Carlo pricing and stochastic simulation with **provable variance reduction**, as a Python
 library, a hosted API with keys and metering, a Python client, and a browser playground.
 
