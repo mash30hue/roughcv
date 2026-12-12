@@ -140,3 +140,16 @@ def test_instant_put_call_parity_and_refusal(key):
     assert bad.status_code == 422 and "/v1/price/rough-bergomi" in bad.json()["detail"]
     far = client.post("/v1/instant/rough-bergomi", headers=H(key), json={**body, "strikes": [400.0]})
     assert far.status_code == 422
+
+
+def test_demo_smile_is_keyless_and_rate_limited():
+    from server import app as appmod
+    appmod._DEMO_HITS.clear()
+    body = {"H": 0.1, "eta": 1.9, "rho": -0.9, "xi": 0.04, "T": 0.5, "strikes": [0.9, 1.0, 1.1]}
+    r = client.post("/v1/demo/instant-smile", json=body)
+    assert r.status_code == 200 and len(r.json()["iv"]) == 3 and "path_steps" not in r.json()
+    assert client.post("/v1/demo/instant-smile", json={**body, "H": 0.6}).status_code == 422
+    for _ in range(appmod.DEMO_LIMIT):
+        last = client.post("/v1/demo/instant-smile", json=body)
+    assert last.status_code == 429
+    appmod._DEMO_HITS.clear()

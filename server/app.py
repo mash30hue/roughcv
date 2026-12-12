@@ -11,7 +11,7 @@ import time
 from typing import Literal
 
 import numpy as np
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import roughcv
@@ -258,6 +258,40 @@ def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
     res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
     return {"model": "rbergomi-surrogate-v1", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
             "path_steps": cost}
+
+
+# ---------------------------------------------------------------- keyless demo
+# The instant model costs microseconds, so the landing page can call it without a key.
+# Per-IP sliding-window limit keeps the free host safe; Monte Carlo endpoints still need a key.
+_DEMO_HITS: dict[str, list[float]] = {}
+DEMO_LIMIT, DEMO_WINDOW = 120, 60.0  # requests per IP per minute
+
+
+class DemoRequest(InstantRequest):
+    strikes: list[float] = Field([0.8, 0.9, 1.0, 1.1, 1.2], min_length=1, max_length=81)
+
+
+@app.post("/v1/demo/instant-smile", include_in_schema=False)
+def demo_instant_smile(req: DemoRequest, request: Request):
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    now = time.monotonic()
+    hits = [t for t in _DEMO_HITS.get(ip, []) if now - t < DEMO_WINDOW]
+    if len(hits) >= DEMO_LIMIT:
+        raise HTTPException(429, "demo rate limit: get a free API key for more")
+    hits.append(now)
+    _DEMO_HITS[ip] = hits
+    if len(_DEMO_HITS) > 10_000:  # bound memory
+        _DEMO_HITS.clear()
+    if any(k <= 0 for k in req.strikes):
+        raise HTTPException(422, "strikes must be positive")
+    t0 = time.perf_counter()
+    try:
+        out = _surrogate().price(req.H, req.eta, req.rho, req.xi, req.T, req.strikes, S0=req.S0, r=req.r,
+                                 kind=req.payoff, level=req.level)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
+    return {"model": "rbergomi-surrogate-v1", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2)}
 
 
 @app.get("/v1/usage")
