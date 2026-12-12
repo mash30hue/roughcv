@@ -86,7 +86,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--version", default="v2", help="v3: scaling ranges taken from the data and stored with the model")
     a = ap.parse_args()
-    torch.set_num_threads(4)
+    torch.set_num_threads(int(os.environ.get("TORCH_THREADS", "4")))
     d = dict(np.load(a.data))
     box = d["box"]
     perm = np.random.default_rng(a.seed).permutation(len(d["theta"]))
