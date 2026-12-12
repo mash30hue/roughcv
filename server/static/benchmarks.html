@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>roughcv benchmarks: variance reduction vs QuantLib and Monte Carlo references</title>
+<meta name="description" content="Reproducible benchmarks of roughcv: variance reduction and work-normalised speed-ups on a pre-registered parameter suite, checked against QuantLib and independent Monte Carlo, plus AI-model accuracy, Greeks and calibration recovery.">
+<style>
+:root{--bg:#0b0d10;--panel:#12161c;--panel-alt:#0f1318;--border:#21262d;--border-strong:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--green:#3fb950;--amber:#d29922;--red:#f85149;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}html{background:var(--bg);color:var(--text);font-family:var(--font-sans);line-height:1.55}body{margin:0}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.topbar{border-bottom:1px solid var(--border)}.topbar .wrap{display:flex;justify-content:space-between;align-items:center;height:54px}
+.brand{font-family:var(--font-mono);font-weight:700;color:var(--text)}.nav{display:flex;gap:18px;font-size:.9rem}.nav a{color:var(--muted)}
+h1{font-size:1.9rem;margin:34px 0 10px;letter-spacing:-.02em}h2{font-size:1.25rem;margin:36px 0 10px}
+.muted{color:var(--muted)}.small{font-size:.85rem}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px;margin-top:14px}
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}th,td{padding:9px 12px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+th{font-family:var(--font-mono);font-size:.74rem;text-transform:uppercase;color:var(--muted);background:var(--panel-alt)}td:first-child,th:first-child{text-align:left}
+td{font-family:var(--font-mono)}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;overflow-x:auto;font-size:.82rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px}.card b{display:block;font-family:var(--font-mono);font-size:1.2rem}.card span{color:var(--muted);font-size:.82rem}
+svg{display:block;width:100%;height:auto}
+.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}
+details summary{cursor:pointer;color:var(--accent);font-family:var(--font-mono);font-size:.85rem;margin-top:14px}
+footer{margin:40px 0;color:var(--muted);font-family:var(--font-mono);font-size:.8rem}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="brand" href="/">roughcv</a><nav class="nav"><a href="/">Home</a><a href="/playground">Playground</a><a href="/docs">API</a><a href="https://github.com/mash30hue/roughcv/tree/main/benchmarks" rel="noopener">Source</a></nav></div></header>
+<main class="wrap">
+<h1>Benchmarks</h1>
+<p class="muted">Every number here comes from one script in the public repository, run on a pre-registered parameter suite (scrambled Sobol points with a fixed seed). No case is dropped or re-run, and the worst cases are shown next to the medians. References are independent of roughcv wherever one exists: QuantLib's semi-closed-form Heston engine, QuantLib finite differences for Bermudan puts, and independent Monte Carlo with ten times more paths for rough Bergomi.</p>
+<pre>git clone https://github.com/mash30hue/roughcv && cd roughcv
+pip install -e . QuantLib && python benchmarks/run.py</pre>
+<p class="small muted" id="meta">Loading results&hellip;</p>
+
+<h2>How to read the numbers</h2>
+<div class="panel small">
+<p><b>Variance ratio</b>: plain Monte Carlo variance divided by roughcv's variance on the same test paths. It is the number of plain paths each roughcv path is worth.</p>
+<p><b>Work-normalised speed-up</b>: how much less wall-clock time roughcv needs to reach the same standard error, counting everything (simulating, building features, fitting coefficients on separate paths). This is the honest number; it is lower than the variance ratio because control variates cost time.</p>
+<p style="margin:0"><b>z-score</b>: (roughcv price minus reference) divided by the combined standard error. If roughcv is unbiased, about 95% of cases have |z| below 2 and almost none above 3.</p>
+</div>
+
+<h2>Monte Carlo engines</h2>
+<div class="table-wrap"><table><thead><tr><th>Model</th><th>Cases</th><th>Variance ratio (min / median / max)</th><th>Work speed-up (min / median / max)</th><th>|z| median</th><th>|z| &gt; 2</th><th>Reference</th></tr></thead><tbody id="sum-body"></tbody></table></div>
+<div class="panel"><svg id="strip" viewBox="0 0 900 300" role="img" aria-label="Work-normalised speed-up per case"></svg><p class="small muted" style="margin:6px 0 0">Each dot is one case: work-normalised speed-up on a log scale. Below 1 means plain Monte Carlo would have been faster.</p></div>
+<div class="panel"><svg id="zplot" viewBox="0 0 900 220" role="img" aria-label="z-scores against the reference"></svg><p class="small muted" style="margin:6px 0 0">z-scores against the reference; the dashed lines are &plusmn;2.</p></div>
+
+<h2>AI model (instant rough Bergomi)</h2>
+<div class="cards" id="ai-cards"></div>
+
+<h2>All cases</h2>
+<p class="small"><a href="/benchmarks.csv">Download every case as CSV</a> &middot; <a href="/benchmarks.json">raw JSON</a></p>
+<details><summary>Show the case table</summary><div class="table-wrap"><table><thead><tr><th>Model</th><th>Case</th><th>Parameters</th><th>roughcv</th><th>Reference</th><th>z</th><th>Variance ratio</th><th>Work speed-up</th><th>Time (s)</th></tr></thead><tbody id="case-body"></tbody></table></div></details>
+<footer>roughcv &copy; 2026 Maheep Sharma &middot; Apache-2.0</footer>
+</main>
+<script>
+(function () {
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const mk = function (t, a, x) { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (x != null) e.textContent = x; return e; };
+const td = function (tr, v, cls) { const c = document.createElement("td"); c.textContent = v; if (cls) c.className = cls; tr.appendChild(c); };
+const fx = function (v) { return v >= 100 ? Math.round(v).toLocaleString("en-US") + "x" : v >= 10 ? v.toFixed(1) + "x" : v.toFixed(2) + "x"; };
+const NAMES = {heston: "Heston (European)", american: "Bermudan put (Black-Scholes)", rough_bergomi: "Rough Bergomi (calls)"};
+fetch("/benchmarks.json").then(function (r) { return r.json(); }).then(function (d) {
+  const m = d.meta || {};
+  document.getElementById("meta").textContent = "Run " + m.run_utc + " · roughcv " + m.roughcv_version + " (commit " + m.commit + ") · Python " + m.python + ", NumPy " + m.numpy + (m.quantlib ? ", QuantLib " + m.quantlib : "") + " · " + m.cpus + " CPUs · suite seed " + m.suite_seed;
+  const sb = document.getElementById("sum-body");
+  Object.keys(d.summary || {}).forEach(function (k) {
+    const s = d.summary[k], tr = document.createElement("tr");
+    td(tr, NAMES[k] || k); td(tr, s.cases);
+    td(tr, fx(s.variance_ratio.min) + " / " + fx(s.variance_ratio.median) + " / " + fx(s.variance_ratio.max));
+    td(tr, fx(s.work_speedup.min) + " / " + fx(s.work_speedup.median) + " / " + fx(s.work_speedup.max));
+    td(tr, s.abs_z.median.toFixed(2)); td(tr, (100 * s.abs_z.share_above_2).toFixed(0) + "%", s.abs_z.max > 4 ? "bad" : s.abs_z.share_above_2 > 0.1 ? "warn" : "ok");
+    td(tr, s.reference + (s.reference_inside_price_range != null ? " (inside price range: " + (100 * s.reference_inside_price_range).toFixed(0) + "%)" : ""));
+    sb.appendChild(tr);
+  });
+  const secs = Object.keys(d.summary || {}), cases = d.cases || [];
+  // strip plot of work speed-up
+  const sv = document.getElementById("strip"), W = 900, H = 300, L = 70, R = 20, T = 20, B = 50;
+  const lo = -1, hi = 4, Y = function (v) { return T + (1 - (Math.log10(Math.max(v, 0.1)) - lo) / (hi - lo)) * (H - T - B); };
+  [0.1, 1, 10, 100, 1000, 10000].forEach(function (v) { const y = Y(v); sv.append(mk("line", {x1: L, x2: W - R, y1: y, y2: y, stroke: v === 1 ? "#484f58" : "#21262d"}), mk("text", {x: L - 8, y: y + 4, "text-anchor": "end", fill: "#8b949e", "font-size": 11, "font-family": "monospace"}, fx(v))); });
+  secs.forEach(function (k, i) {
+    const cx = L + (i + 0.5) * (W - L - R) / secs.length;
+    sv.append(mk("text", {x: cx, y: H - 18, "text-anchor": "middle", fill: "#e6edf3", "font-size": 12}, NAMES[k] || k));
+    cases.filter(function (c) { return c.section === k; }).forEach(function (c, j) {
+      const jitter = ((j * 37) % 23 - 11) * 3;
+      sv.append(mk("circle", {cx: cx + jitter, cy: Y(c.work_speedup), r: 4, fill: "#58a6ff", "fill-opacity": 0.75}));
+    });
+  });
+  // z plot
+  const zv = document.getElementById("zplot"), H2 = 220, Z = function (z) { return 20 + (1 - (Math.max(-5, Math.min(5, z)) + 5) / 10) * (H2 - 60); };
+  [-4, -2, 0, 2, 4].forEach(function (z) { const y = Z(z); zv.append(mk("line", {x1: L, x2: W - R, y1: y, y2: y, stroke: Math.abs(z) === 2 ? "#d29922" : "#21262d", "stroke-dasharray": Math.abs(z) === 2 ? "5 4" : ""}), mk("text", {x: L - 8, y: y + 4, "text-anchor": "end", fill: "#8b949e", "font-size": 11, "font-family": "monospace"}, z)); });
+  secs.forEach(function (k, i) {
+    const cx = L + (i + 0.5) * (W - L - R) / secs.length;
+    zv.append(mk("text", {x: cx, y: H2 - 14, "text-anchor": "middle", fill: "#e6edf3", "font-size": 12}, NAMES[k] || k));
+    cases.filter(function (c) { return c.section === k; }).forEach(function (c, j) { zv.append(mk("circle", {cx: cx + ((j * 37) % 23 - 11) * 3, cy: Z(c.z), r: 4, fill: Math.abs(c.z) > 3 ? "#f85149" : "#3fb950", "fill-opacity": 0.8})); });
+  });
+  // AI cards
+  const a = d.surrogate, ac = document.getElementById("ai-cards");
+  const card = function (b, s) { const c = document.createElement("div"); c.className = "card"; const x = document.createElement("b"); x.textContent = b; const y = document.createElement("span"); y.textContent = s; c.append(x, y); ac.appendChild(c); };
+  if (a) {
+    card(a.iv_error_vol_pts.median.toFixed(3) + " vol pts", "median implied-vol error vs " + (a.mc_paths / 1000) + "k-path Monte Carlo (" + a.n_points.toLocaleString("en-US") + " points, " + a.n_parameter_sets + " fresh parameter sets); p95 " + a.iv_error_vol_pts.p95.toFixed(3) + ", max " + a.iv_error_vol_pts.max.toFixed(3));
+    card((100 * a.band95_coverage).toFixed(1) + "%", "coverage of the 95% error band on those points");
+    card(a.smile_20_strikes_ms.toFixed(2) + " ms", "per 20-strike smile, one CPU core");
+    if (a.greeks_vs_mc) card("corr " + Math.min(a.greeks_vs_mc.H.corr, a.greeks_vs_mc.eta.corr, a.greeks_vs_mc.rho.corr).toFixed(4), "Greeks dσ/dH, dσ/deta, dσ/drho vs Monte Carlo bump-and-reprice; median relative difference " + (100 * a.greeks_vs_mc.H.median_rel_diff).toFixed(1) + "% / " + (100 * a.greeks_vs_mc.eta.median_rel_diff).toFixed(1) + "% / " + (100 * a.greeks_vs_mc.rho.median_rel_diff).toFixed(1) + "%");
+    const c = a.calibration_recovery;
+    card("H ± " + c.abs_error_median.H.toFixed(3), "calibration recovery on " + c.n_fits + " Monte Carlo smiles: median |error| eta " + c.abs_error_median.eta.toFixed(3) + ", rho " + c.abs_error_median.rho.toFixed(3) + ", xi " + (100 * c.abs_error_median.xi_rel).toFixed(2) + "%");
+    card((100 * c.H_interval95_coverage).toFixed(0) + "%", "of true H values inside the reported 95% interval; median fit time " + Math.round(c.fit_ms_median) + " ms");
+  }
+  // case table
+  const cb = document.getElementById("case-body");
+  cases.forEach(function (c) {
+    const tr = document.createElement("tr"), p = c.params;
+    td(tr, NAMES[c.section] || c.section); td(tr, c.case + "." + c.variant);
+    td(tr, Object.keys(p).map(function (k) { return k + "=" + (typeof p[k] === "number" ? +p[k].toPrecision(3) : p[k]); }).join(" "));
+    td(tr, c.price.toPrecision(6) + " ± " + c.stderr.toPrecision(2)); td(tr, c.reference.toPrecision(6));
+    td(tr, c.z.toFixed(2), Math.abs(c.z) > 3 ? "bad" : Math.abs(c.z) > 2 ? "warn" : ""); td(tr, fx(c.variance_ratio)); td(tr, fx(c.work_speedup)); td(tr, c.time_s.toFixed(2));
+    cb.appendChild(tr);
+  });
+}).catch(function () { document.getElementById("meta").textContent = "Could not load results."; });
+})();
+</script>
+</body>
+</html>

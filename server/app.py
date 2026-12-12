@@ -377,6 +377,27 @@ def playground():
     return HTMLResponse(_PLAYGROUND.read_text(encoding="utf-8"))
 
 
+_STATIC = _PLAYGROUND.parent
+
+
+@app.get("/benchmarks", include_in_schema=False)
+def benchmarks_page():
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse((_STATIC / "benchmarks.html").read_text(encoding="utf-8"))
+
+
+@app.get("/benchmarks.json", include_in_schema=False)
+def benchmarks_json():
+    from fastapi.responses import FileResponse
+    return FileResponse(_STATIC / "benchmarks.json", media_type="application/json")
+
+
+@app.get("/benchmarks.csv", include_in_schema=False)
+def benchmarks_csv():
+    from fastapi.responses import FileResponse
+    return FileResponse(_STATIC / "benchmarks.csv", media_type="text/csv", filename="roughcv_benchmarks.csv")
+
+
 _HOME = _PLAYGROUND.with_name("index.html")
 SITE_URL = os.environ.get("ROUGHCV_SITE_URL", "https://roughcv.onrender.com").rstrip("/")
 
@@ -400,7 +421,7 @@ def robots():
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap():
     from fastapi.responses import Response
-    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/playground", "/docs"))
+    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/playground", "/benchmarks", "/docs"))
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
                     media_type="application/xml")
 

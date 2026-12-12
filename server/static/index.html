@@ -121,6 +121,7 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <a href="#live">Today's smile</a>
 <a href="/playground">Playground</a>
 <a href="/docs">API</a>
+<a href="/benchmarks">Benchmarks</a>
 <a href="#pricing">Pricing</a>
 <a href="#papers">Papers</a>
 <a href="https://github.com/mash30hue/roughcv" rel="noopener">GitHub</a>
@@ -149,6 +150,7 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <div class="stat"><b>1,200x</b><span>fewer paths, Heston far out of the money</span></div>
 <div class="stat"><b>56x</b><span>fewer paths, American options, with a guaranteed price range</span></div>
 </div>
+<p class="muted" style="margin-top:12px;font-size:.85rem">Path counts are variance ratios; wall-clock gains are smaller because control variates cost time. Every number, worst cases included, is on the <a href="/benchmarks">benchmarks page</a>, checked against QuantLib.</p>
 </div>
 </section>
 
@@ -450,7 +452,10 @@ renderChart(DEFAULT);
       const yMin = Math.max(0, Math.min.apply(null, ys) * 100 - 2), yMax = Math.max.apply(null, ys) * 100 + 2;
       const X = function (k) { return pad.l + (Math.log(k) - Math.log(xMin)) / (Math.log(xMax) - Math.log(xMin)) * pw; }, Y = function (v) { return pad.t + (1 - (v * 100 - yMin) / (yMax - yMin)) * ph; };
       for (let i = 0; i <= 5; i++) { const v = yMin + i * (yMax - yMin) / 5, y = pad.t + (1 - i / 5) * ph; svg.append(mk("line", {x1: pad.l, x2: W - pad.r, y1: y, y2: y, stroke: "#21262d"}), mk("text", {x: pad.l - 8, y: y + 4, "text-anchor": "end", fill: "#8b949e", "font-size": 11, "font-family": "monospace"}, v.toFixed(0) + "%")); }
-      [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3].filter(function (k) { return k >= xMin && k <= xMax; }).forEach(function (k) { svg.append(mk("text", {x: X(k), y: H - pad.b + 18, "text-anchor": "middle", fill: "#8b949e", "font-size": 11, "font-family": "monospace"}, k.toFixed(1))); });
+      let lastX = -1e9;
+      [0.25, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.5, 1.75, 2, 2.5, 3, 4].filter(function (k) { return k >= xMin && k <= xMax; }).forEach(function (k) {
+        const x = X(k); if (x - lastX < 44 && k !== 1) return; lastX = x;
+        svg.append(mk("line", {x1: x, x2: x, y1: pad.t, y2: H - pad.b, stroke: k === 1 ? "#30363d" : "#161b22"}), mk("text", {x: x, y: H - pad.b + 18, "text-anchor": "middle", fill: "#8b949e", "font-size": 11, "font-family": "monospace"}, String(k))); });
       svg.append(mk("text", {x: pad.l + pw / 2, y: H - 6, "text-anchor": "middle", fill: "#8b949e", "font-size": 12}, "Strike / forward"));
       d.maturities.forEach(function (m, j) {
         const c = COLORS[j % COLORS.length];

@@ -23,5 +23,6 @@ nav:
   - Concepts: concepts.md
   - API reference: api.md
   - Instant pricing (AI model): instant.md
+  - Greeks and calibration: calibration.md
   - Physics use cases: physics.md
   - Pricing plans: pricing.md

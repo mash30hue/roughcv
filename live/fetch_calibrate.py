@@ -222,7 +222,7 @@ def run(symbol):
             "rmse_vol_pts": fit["rmse_vol_pts"], "n_quotes_used": fit["n_quotes_used"], "warnings": fit["warnings"],
             "fit_ms": round(fit["fit_ms"]), "maturities": mats,
             "quote_type": sorted({sl[5] for sl in slices})[0] if slices else None,
-            "note": "Delayed, unofficial data for demonstration only. Not investment advice."}
+            "note": "Free, unofficial data for demonstration only. Not investment advice."}
 
 
 if __name__ == "__main__":

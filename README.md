@@ -41,6 +41,18 @@ millisecond, with calibrated error bars: median error 0.015 vol points and 96% c
 on 384 unseen parameter sets priced with 200,000 paths. Out-of-range inputs are refused, never
 extrapolated. Details: [docs/instant.md](docs/instant.md); training code in `surrogate/`.
 
+The same model gives exact **Greeks** (`/v1/instant/rough-bergomi/greeks`; checked against Monte
+Carlo bump-and-reprice) and **calibration to your own option quotes** in under a second
+(`/v1/calibrate/rough-bergomi`, or `roughcv.calibrate.calibrate(quotes)`), with a profile-likelihood
+interval for H and per-quote diagnostics: [docs/calibration.md](docs/calibration.md). The home page
+fits it every hour to world index, commodity and crypto option smiles (`live/`).
+
+## Benchmarks
+
+`python benchmarks/run.py` reruns every published number on a pre-registered parameter suite against
+QuantLib and independent Monte Carlo; results at [roughcv.onrender.com/benchmarks](https://roughcv.onrender.com/benchmarks).
+API keys: email maheep@makviacapital.com (see [docs/pricing.md](docs/pricing.md)).
+
 ## Library
 
 ```python
