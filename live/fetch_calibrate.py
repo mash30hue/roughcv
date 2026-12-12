@@ -106,6 +106,40 @@ YAHOO = {  # symbol -> (Yahoo ticker, display name, group)
 CRYPTO = {"BTC": "Bitcoin options", "ETH": "Ether options"}
 
 
+def fetch_yahoo(sym):
+    import yfinance as yf
+    tk = yf.Ticker(YAHOO[sym][0])
+    now = dt.datetime.now(dt.timezone.utc)
+    exps = [(e, dt.datetime.strptime(e, "%Y-%m-%d").replace(hour=21, tzinfo=dt.timezone.utc)) for e in tk.options]
+    spot = float(tk.history(period="5d")["Close"].iloc[-1])
+    out, last_trade = [], None
+    for lab, T in pick_expiries(exps, now):
+        ch = tk.option_chain(lab)
+        try:
+            lt = ch.calls["lastTradeDate"].max()
+            last_trade = lt if last_trade is None else max(last_trade, lt)
+        except Exception:
+            pass
+        c = ch.calls.set_index("strike")[["bid", "ask", "lastPrice"]]
+        p = ch.puts.set_index("strike")[["bid", "ask", "lastPrice"]]
+        j = c.add_suffix("_c").join(p.add_suffix("_p"), how="inner").sort_index()
+        j = j[(j.index > 0.5 * spot) & (j.index < 1.5 * spot)]
+        K = j.index.to_numpy(float)
+        cols = [j[col].to_numpy(float) for col in ("bid_c", "ask_c", "bid_p", "ask_p", "lastPrice_c", "lastPrice_p")]
+        try:
+            out.append((lab, T, *smile_from_chain(K, *cols[:4], T, cols[4], cols[5])))
+        except ValueError as e:
+            print("skip", lab, e, "| strikes", len(K), flush=True)
+        time.sleep(0.5)
+    try:
+        dtime = last_trade.strftime("%Y-%m-%d %H:%M UTC") if last_trade is not None else None
+    except Exception:
+        dtime = None
+    return {"symbol": sym, "name": YAHOO[sym][1], "group": YAHOO[sym][2],
+            "source": "Yahoo Finance via yfinance (delayed, unofficial)" + ("; ETF options are American-style" if not YAHOO[sym][0].startswith("^") else ""),
+            "spot": spot, "currency": "USD", "data_time": dtime}, out
+
+
 def fetch_deribit(cur):
     """Deribit public API: all listed options in one call.  Prices are in coin; the
     underlying of each expiry is its futures price, used as the forward."""

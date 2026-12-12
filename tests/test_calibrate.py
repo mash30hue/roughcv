@@ -68,3 +68,17 @@ def test_greeks_match_finite_differences():
     assert np.allclose(g["vega_xi"], (P(xi=0.04 + h) - P(xi=0.04 - h)) / (2 * h), rtol=1e-3, atol=1e-4)
     assert np.allclose(g["dP_drho"], (P(rho=-0.9 + h) - P(rho=-0.9 - h)) / (2 * h), atol=1e-4)
     assert np.allclose(g["theta"], -(P(T=0.5 + h) - P(T=0.5 - h)) / (2 * h), atol=1e-4)
+
+
+def test_heston_otm_put_importance_sampling_is_unbiased():
+    """Regression: the tilt search used to pick upward tilts for puts (zero apparent variance)."""
+    QL = pytest.importorskip("QuantLib")
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "benchmarks"))
+    from run import heston_ql
+    from roughcv import Heston, price_heston
+    kappa, theta, sigma, rho, v0, T, K = 1.34, 0.088, 0.76, -0.32, 0.075, 0.84, 0.665
+    ref, T_ql = heston_ql(kappa, theta, sigma, rho, v0, T, K, "put")
+    m = Heston(kappa=kappa, theta=theta, sigma=sigma, rho=rho, v0=v0, S0=1.0, T=T_ql, n_steps=100)
+    r = price_heston(m, lambda s: np.maximum(K - s["S"][:, -1], 0.0), n_fit=10_000, n_test=10_000, seed=3)
+    assert r.stderr > 0 and abs(r.price - ref) < 4 * r.stderr + 2e-4
