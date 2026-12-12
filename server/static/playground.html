@@ -16,7 +16,7 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 .topbar-inner{max-width:1320px;margin:0 auto;padding:0 20px;height:52px;display:flex;align-items:center;justify-content:space-between;gap:16px}
 .brand{font-family:var(--font-mono);font-weight:700;color:var(--text)}.brand span{color:var(--muted);font-weight:400}.brand:hover{text-decoration:none}
 .nav{display:flex;gap:18px;font-size:.88rem}.nav a{color:var(--muted)}.nav a:hover{color:var(--text);text-decoration:none}
-.workbench{max-width:1320px;margin:0 auto;padding:20px;display:grid;grid-template-columns:380px 1fr;gap:20px;align-items:start}
+.workbench{max-width:1320px;margin:0 auto;padding:20px;display:grid;grid-template-columns:380px minmax(0,1fr);gap:20px;align-items:start}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px}
 .field{margin-bottom:12px}
 .field label{display:block;font-family:var(--font-mono);font-size:.8rem;font-weight:600;margin-bottom:4px}
@@ -62,7 +62,8 @@ pre{margin:0;padding:12px 14px;background:var(--bg);border:1px solid var(--borde
 .code-block{margin-bottom:14px}
 .code-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-family:var(--font-mono);font-size:.78rem;color:var(--muted)}
 .empty-state{padding:36px 16px;text-align:center;color:var(--muted);font-family:var(--font-mono);font-size:.84rem;border:1px dashed var(--border);border-radius:6px}
-@media (max-width:900px){.workbench{grid-template-columns:1fr}}
+@media (max-width:900px){.workbench{grid-template-columns:minmax(0,1fr)}}
+.workbench>*{min-width:0}
 </style>
 </head>
 <body>
