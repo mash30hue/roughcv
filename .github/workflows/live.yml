@@ -1,0 +1,50 @@
+name: live-smile
+
+# Delayed-data demo: calibrate rough Bergomi to today's SPX, NIFTY and BANKNIFTY
+# smiles and publish only the fitted results to the live-data branch.
+on:
+  schedule:
+    - cron: "15,45 4-10 * * 1-5"    # India market hours (IST 09:45-15:45)
+    - cron: "0,30 14-20 * * 1-5"    # US market hours
+  push:
+    branches: [main]
+    paths: ["live/**", ".github/workflows/live.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-smile
+  cancel-in-progress: false
+
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy scipy yfinance requests
+      - name: Keep the previous results if a source fails today
+        run: |
+          mkdir -p live/out
+          git fetch -q origin live-data || true
+          git checkout origin/live-data -- live/out 2>/dev/null || true
+      - name: Fetch and calibrate
+        run: |
+          if [ "${{ github.event.schedule }}" = "15,45 4-10 * * 1-5" ]; then SYMS="NIFTY BANKNIFTY";
+          elif [ "${{ github.event.schedule }}" = "0,30 14-20 * * 1-5" ]; then SYMS="SPX";
+          else SYMS="SPX NIFTY BANKNIFTY"; fi
+          python live/fetch_calibrate.py $SYMS
+      - name: Publish to the live-data branch (single commit, history not kept)
+        run: |
+          cd live/out
+          git init -q -b live-data
+          mkdir -p live/out && mv *.json live/out/ 2>/dev/null || true
+          git add -A
+          git -c user.name="roughcv-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "live smile fits $(date -u +%FT%RZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" live-data
