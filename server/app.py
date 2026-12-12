@@ -1,0 +1,248 @@
+"""roughcv hosted API.
+
+Every endpoint takes validated parameters only; no user code is ever executed.
+Auth: header ``X-API-Key``. Cost is metered in path-steps and checked against the
+key's monthly quota before the simulation runs.
+"""
+from __future__ import annotations
+
+import time
+from typing import Literal
+
+import numpy as np
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+import roughcv
+from roughcv import Heston, HawkesProcess, RoughBergomi, RoughHeston, estimate_hawkes, price, price_american, price_heston
+
+from . import keys
+
+app = FastAPI(title="roughcv API", version=roughcv.__version__,
+              description="Monte Carlo pricing with provable variance reduction (signature, adapted, "
+                          "spectral, neural and Hawkes control variates; importance sampling).")
+
+
+keys.seed_from_env()
+
+
+# ---------------------------------------------------------------- auth & metering
+def auth(x_api_key: str | None = Header(None, alias="X-API-Key")) -> dict:
+    if not x_api_key:
+        raise HTTPException(401, "missing X-API-Key header")
+    info = keys.lookup(x_api_key)
+    if info is None:
+        raise HTTPException(401, "invalid or revoked API key")
+    return info
+
+
+def meter(info: dict, n_paths: int, n_steps: int, factor: int = 1) -> int:
+    plan = keys.PLANS[info["plan"]]
+    if n_paths > plan["max_paths"]:
+        raise HTTPException(413, f"plan '{info['plan']}' allows at most {plan['max_paths']} paths per request")
+    cost = factor * int(n_paths) * int(n_steps)
+    if keys.usage(info["key_hash"])["path_steps"] + cost > plan["quota"]:
+        raise HTTPException(429, "monthly quota exceeded")
+    return cost
+
+
+def result(r, cost: int, t0: float, **extra) -> dict:
+    out = {"price": r.price, "stderr": r.stderr, "ci95": [r.price - 1.96 * r.stderr, r.price + 1.96 * r.stderr],
+           "path_steps": cost, "runtime_ms": round(1000 * (time.perf_counter() - t0), 1),
+           "version": roughcv.__version__}
+    if hasattr(r, "variance_fraction"):
+        out.update(plain_price=r.plain_price, plain_stderr=r.plain_stderr,
+                   variance_fraction=r.variance_fraction, speedup=r.speedup, n_features=r.n_features)
+    out.update(extra)
+    return out
+
+
+class Sampling(BaseModel):
+    n_fit: int = Field(20_000, ge=1_000, le=1_000_000)
+    n_test: int = Field(20_000, ge=1_000, le=1_000_000)
+    seed: int = 0
+
+
+# ---------------------------------------------------------------- endpoints
+class RoughBergomiRequest(Sampling):
+    H: float = Field(0.1, gt=0.0, lt=0.5)
+    eta: float = Field(1.9, gt=0.0, le=5.0)
+    rho: float = Field(-0.9, ge=-1.0, le=1.0)
+    xi: float = Field(0.04, gt=0.0, le=4.0)
+    S0: float = Field(1.0, gt=0.0)
+    T: float = Field(1.0, gt=0.0, le=10.0)
+    n_steps: int = Field(64, ge=4, le=256)
+    payoff: Literal["call", "put", "log"] = "call"
+    strike: float = Field(1.0, gt=0.0)
+    features: Literal["signature", "hedge", "hybrid", "adapted", "adapted+hedge"] = "hybrid"
+    level: int = Field(4, ge=1, le=6)
+
+
+@app.post("/v1/price/rough-bergomi")
+def price_rough_bergomi(req: RoughBergomiRequest, info: dict = Depends(auth)):
+    cost = meter(info, req.n_fit + req.n_test, req.n_steps, factor=2)  # feature cost ~ 2x simulation
+    t0 = time.perf_counter()
+    m = RoughBergomi(H=req.H, eta=req.eta, rho=req.rho, xi=req.xi, S0=req.S0, T=req.T, n_steps=req.n_steps)
+    r = price(m, req.payoff, strike=req.strike, features=req.features, level=req.level,
+              n_fit=req.n_fit, n_test=req.n_test, seed=req.seed)
+    keys.charge(info["key_hash"], cost)
+    return result(r, cost, t0)
+
+
+class HestonRequest(Sampling):
+    kappa: float = Field(1.5, gt=0.0); theta: float = Field(0.04, gt=0.0); sigma: float = Field(0.5, gt=0.0)
+    rho: float = Field(-0.7, ge=-1.0, le=1.0); v0: float = Field(0.04, gt=0.0)
+    S0: float = Field(1.0, gt=0.0); T: float = Field(1.0, gt=0.0, le=10.0)
+    n_steps: int = Field(100, ge=4, le=400)
+    payoff: Literal["call", "put"] = "call"
+    strike: float = Field(1.0, gt=0.0)
+    importance_sampling: bool = True
+    cv_degree: int | None = Field(None, ge=0, le=6)
+
+
+@app.post("/v1/price/heston")
+def price_heston_endpoint(req: HestonRequest, info: dict = Depends(auth)):
+    cost = meter(info, req.n_fit + req.n_test + (17 * 4_000 + 16_000 + min(req.n_test, 20_000) if req.importance_sampling else 0), req.n_steps)
+    t0 = time.perf_counter()
+    m = Heston(kappa=req.kappa, theta=req.theta, sigma=req.sigma, rho=req.rho, v0=req.v0, S0=req.S0, T=req.T,
+               n_steps=req.n_steps)
+    K = req.strike
+    pay = (lambda s: np.maximum(s["S"][:, -1] - K, 0.0)) if req.payoff == "call" else (lambda s: np.maximum(K - s["S"][:, -1], 0.0))
+    try:
+        r = price_heston(m, pay, tilt="auto" if req.importance_sampling else 0, degree=req.cv_degree,
+                         n_fit=req.n_fit, n_test=req.n_test, seed=req.seed)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    keys.charge(info["key_hash"], cost)
+    out = result(r, cost, t0, tilt=r.tilt)
+    if r.tilt:  # with IS, speedup is against plain untilted MC on the same number of paths
+        out.pop("plain_price", None)
+    out["method"] = ("importance_sampling" if r.tilt else "") + ("+" if r.tilt and r.n_features else "") + \
+                    ("spectral_cv" if r.n_features else "")
+    return out
+
+
+class AmericanRequest(Sampling):
+    model: Literal["black_scholes", "heston", "rough_heston"] = "black_scholes"
+    sigma: float = Field(0.2, gt=0.0, le=3.0, description="black_scholes volatility")
+    r: float = Field(0.0, ge=-0.1, le=0.5, description="rate; heston / rough_heston require r = 0")
+    S0: float = Field(1.0, gt=0.0); T: float = Field(1.0, gt=0.0, le=10.0)
+    n_steps: int = Field(50, ge=4, le=256)
+    payoff: Literal["put", "call"] = "put"
+    strike: float = Field(1.0, gt=0.0)
+    exercise_every: int = Field(1, ge=1)
+    cv_width: int = Field(64, ge=0, le=512)
+    H: float = Field(0.1, gt=0.0, lt=0.5, description="rough_heston Hurst parameter")
+    upper_bound: bool = Field(False, description="add an Andersen-Broadie dual upper bound (black_scholes, heston)")
+    n_outer: int = Field(500, ge=100, le=2_000)
+    n_inner: int = Field(100, ge=20, le=500)
+
+
+class _BS:
+    def __init__(self, S0, sigma, r, T, n_steps):
+        self.S0, self.sigma, self.r, self.T, self.n_steps = S0, sigma, r, T, n_steps
+
+    def simulate(self, n, rng):
+        dt = self.T / self.n_steps
+        t = np.linspace(0.0, self.T, self.n_steps + 1)
+        dW = rng.standard_normal((n, self.n_steps)) * np.sqrt(dt)
+        logS = np.concatenate([np.zeros((n, 1)), np.cumsum((self.r - 0.5 * self.sigma**2) * dt + self.sigma * dW, 1)], 1)
+        return {"t": t, "dt": dt, "S": self.S0 * np.exp(logS), "V": np.full((n, self.n_steps + 1), self.sigma**2)}
+
+
+@app.post("/v1/price/american")
+def price_american_endpoint(req: AmericanRequest, info: dict = Depends(auth)):
+    if req.model != "black_scholes" and req.r != 0.0:
+        raise HTTPException(422, "heston and rough_heston simulate with zero rate: set r = 0")
+    if req.upper_bound and req.model == "rough_heston":
+        raise HTTPException(422, "upper_bound needs a Markov model: use black_scholes or heston")
+    n_samples = req.n_fit * (2 if req.cv_width else 1) + req.n_test
+    cost = meter(info, n_samples, req.n_steps)
+    if req.upper_bound:  # nested simulation: about n_outer * n_inner * n_steps / 2 path-steps
+        nested = req.n_outer * req.n_inner * max(1, req.n_steps // 2)
+        if keys.usage(info["key_hash"])["path_steps"] + cost + nested > keys.PLANS[info["plan"]]["quota"]:
+            raise HTTPException(429, "monthly quota exceeded")
+        cost += nested
+    t0 = time.perf_counter()
+    if req.model == "black_scholes":
+        m = _BS(req.S0, req.sigma, req.r, req.T, req.n_steps)
+    elif req.model == "heston":
+        m = Heston(S0=req.S0, T=req.T, n_steps=req.n_steps)
+    else:
+        m = RoughHeston(H=req.H, S0=req.S0, T=req.T, n_steps=req.n_steps)
+    K = req.strike
+    pay = (lambda S: np.maximum(K - S, 0.0)) if req.payoff == "put" else (lambda S: np.maximum(S - K, 0.0))
+    r = price_american(m, pay, n_fit=req.n_fit, n_test=req.n_test, exercise_every=req.exercise_every,
+                       r=req.r, seed=req.seed, cv_width=req.cv_width)
+    extra = {}
+    if req.upper_bound:
+        from roughcv.american_dual import dual_upper_bound
+        d = dual_upper_bound(m, pay, r.policy, n_outer=req.n_outer, n_inner=req.n_inner, seed=req.seed + 1,
+                             lower=r.price, lower_stderr=r.stderr)
+        extra = {"upper_bound": d.upper, "upper_stderr": d.upper_stderr,
+                 "price_range95": [r.price - 1.96 * r.stderr, d.upper + 1.96 * d.upper_stderr]}
+    keys.charge(info["key_hash"], cost)
+    return result(r, cost, t0, **extra, plain_price=r.plain_price, plain_stderr=r.plain_stderr,
+                  european_price=r.european_price,
+                  speedup=(r.plain_stderr / r.stderr) ** 2 if r.stderr > 0 else None,
+                  exercise_boundary=[None if np.isnan(b) else b for b in r.exercise_boundary])
+
+
+class HawkesRequest(BaseModel):
+    mu: list[float] = Field(..., min_length=1, max_length=4)
+    alpha: list[list[float]]
+    beta: list[list[float]]
+    T: float = Field(10.0, gt=0.0, le=100.0)
+    functional: Literal["imbalance_squared", "imbalance_call", "count"] = "imbalance_squared"
+    k: float = 0.0
+    poly_degree: int = Field(2, ge=0, le=3)
+    n_fit: int = Field(2_000, ge=200, le=50_000)
+    n_test: int = Field(2_000, ge=200, le=50_000)
+    seed: int = 0
+
+
+@app.post("/v1/estimate/hawkes")
+def estimate_hawkes_endpoint(req: HawkesRequest, info: dict = Depends(auth)):
+    try:
+        m = HawkesProcess(mu=req.mu, alpha=req.alpha, beta=req.beta, T=req.T)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    if m.branching_ratio >= 1.0:
+        raise HTTPException(422, "branching ratio >= 1: process is explosive")
+    exp_events = float(np.sum(np.linalg.solve(np.eye(m.dim) - m.branching_matrix, m.mu)) * req.T)
+    cost = meter(info, req.n_fit + req.n_test, max(1, int(exp_events)))
+    D = (lambda p: np.sum(p["marks"] == 0) - np.sum(p["marks"] == 1)) if m.dim >= 2 else (lambda p: len(p["marks"]))
+    k = req.k
+    f = {"imbalance_squared": lambda p: float(D(p) ** 2), "imbalance_call": lambda p: float(max(D(p) - k, 0.0)),
+         "count": lambda p: float(len(p["marks"]))}[req.functional]
+    t0 = time.perf_counter()
+    r = estimate_hawkes(m, f, n_fit=req.n_fit, n_test=req.n_test, poly_degree=req.poly_degree, seed=req.seed)
+    keys.charge(info["key_hash"], cost)
+    return result(r, cost, t0, branching_ratio=m.branching_ratio)
+
+
+@app.get("/v1/usage")
+def get_usage(info: dict = Depends(auth)):
+    u = keys.usage(info["key_hash"])
+    plan = keys.PLANS[info["plan"]]
+    return {**u, "plan": info["plan"], "quota_path_steps": plan["quota"], "max_paths_per_request": plan["max_paths"]}
+
+
+_PLAYGROUND = __import__("pathlib").Path(__file__).with_name("static") / "playground.html"
+
+
+@app.get("/playground", include_in_schema=False)
+def playground():
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(_PLAYGROUND.read_text(encoding="utf-8"))
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/playground")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "version": roughcv.__version__}

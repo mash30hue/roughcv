@@ -1,0 +1,21 @@
+[project]
+name = "roughcv"
+version = "1.0.0"
+description = "Monte Carlo under rough volatility with signature, hedge and hybrid control variates"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+authors = [{name = "Maheep Sharma"}]
+readme = "README.md"
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project.optional-dependencies]
+client = ["httpx>=0.25"]
+server = ["fastapi>=0.110", "uvicorn>=0.27", "pydantic>=2"]
+docs = ["mkdocs-material>=9"]
+
+[tool.setuptools.packages.find]
+include = ["roughcv*", "roughcv_client*"]

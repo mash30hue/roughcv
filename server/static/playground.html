@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>roughcv playground</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e6e8ee; --muted:#9aa3b2; --accent:#6ea8fe; --good:#5cc98a; --bad:#ff7b72; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; } header span { color:var(--muted); }
+  header a { color:var(--accent); margin-left:auto; text-decoration:none; }
+  main { display:grid; grid-template-columns:minmax(320px,1fr) minmax(320px,1fr); gap:20px; padding:20px 28px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  label { display:block; color:var(--muted); font-size:13px; margin:10px 0 4px; }
+  input, select, textarea, button { font:inherit; color:var(--text); background:#0c0e12; border:1px solid var(--line); border-radius:6px; padding:8px 10px; width:100%; }
+  textarea { font-family:ui-monospace, Menlo, monospace; font-size:13px; min-height:300px; resize:vertical; }
+  button { background:var(--accent); color:#0b1020; border:none; font-weight:600; cursor:pointer; margin-top:12px; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .desc { color:var(--muted); font-size:13px; margin-top:6px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:12px; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .card b { display:block; font-size:18px; } .card small { color:var(--muted); }
+  pre { background:#0c0e12; border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; font-size:12.5px; max-height:420px; margin:0; }
+  .err { color:var(--bad); } .ok { color:var(--good); }
+</style>
+</head>
+<body>
+<header>
+  <h1>roughcv playground</h1>
+  <span>Monte Carlo pricing with provable variance reduction</span>
+  <a href="/docs">API reference</a>
+</header>
+<main>
+  <section>
+    <label for="key">API key (kept in this browser only)</label>
+    <input id="key" type="password" placeholder="rcv_..." autocomplete="off">
+    <label for="ep">Model</label>
+    <select id="ep"></select>
+    <div class="desc" id="desc"></div>
+    <label for="body">Request (JSON, edit freely)</label>
+    <textarea id="body" spellcheck="false"></textarea>
+    <button id="run">Run</button>
+  </section>
+  <section>
+    <div class="cards" id="cards"></div>
+    <div id="status" class="desc"></div>
+    <pre id="out">Pick a model and press Run.</pre>
+  </section>
+</main>
+<script>
+const EP = {
+  "Rough Bergomi (European)": {path:"/v1/price/rough-bergomi", desc:"Rough volatility, signature / hedge / adapted control variates (Paper 05).",
+    body:{H:0.1, payoff:"call", strike:1.0, features:"adapted+hedge", level:3, n_steps:32, n_fit:8000, n_test:8000}},
+  "Heston (European)": {path:"/v1/price/heston", desc:"Spectral control variates, or importance sampling far out of the money; the server picks the better one.",
+    body:{payoff:"call", strike:1.3, importance_sampling:true, n_steps:100, n_fit:20000, n_test:20000}},
+  "American option (price range)": {path:"/v1/price/american", desc:"Longstaff-Schwartz lower bound with neural control variates, plus an Andersen-Broadie upper bound.",
+    body:{model:"black_scholes", sigma:0.2, r:0.05, payoff:"put", strike:1.0, n_steps:50, n_fit:20000, n_test:20000, cv_width:64, upper_bound:true, n_outer:500, n_inner:100}},
+  "Hawkes order flow": {path:"/v1/estimate/hawkes", desc:"Self-exciting order arrivals; martingale control variates for order-flow functionals.",
+    body:{mu:[1.0,1.0], alpha:[[0.6,0.3],[0.3,0.6]], beta:[[2.5,2.5],[2.5,2.5]], T:10.0, functional:"imbalance_squared", n_fit:2000, n_test:2000}},
+  "My usage": {path:"/v1/usage", method:"GET", desc:"Requests and path-steps used this month, and plan limits.", body:null}
+};
+const $ = id => document.getElementById(id);
+const fmt = v => typeof v === "number" ? (Math.abs(v) >= 100 ? v.toFixed(1) : Number(v.toPrecision(5))) : v;
+for (const k of Object.keys(EP)) { const o = document.createElement("option"); o.textContent = k; $("ep").appendChild(o); }
+function load() { const e = EP[$("ep").value]; $("desc").textContent = e.desc; $("body").value = e.body ? JSON.stringify(e.body, null, 2) : ""; $("body").disabled = !e.body; }
+$("ep").onchange = load; load();
+$("key").value = localStorage.getItem("roughcv_key") || "";
+$("key").onchange = () => localStorage.setItem("roughcv_key", $("key").value.trim());
+function card(label, value, note) { return `<div class="card"><small>${label}</small><b>${value}</b>${note ? `<small>${note}</small>` : ""}</div>`; }
+$("run").onclick = async () => {
+  const e = EP[$("ep").value]; let body;
+  try { body = e.body ? JSON.parse($("body").value) : undefined; } catch (err) { $("status").innerHTML = `<span class="err">Invalid JSON: ${err.message}</span>`; return; }
+  $("run").disabled = true; $("status").textContent = "Running..."; $("cards").innerHTML = "";
+  const t0 = performance.now();
+  try {
+    const r = await fetch(e.path, {method: e.method || "POST", headers: {"Content-Type":"application/json", "X-API-Key": $("key").value.trim()}, body: body ? JSON.stringify(body) : undefined});
+    const d = await r.json();
+    $("out").textContent = JSON.stringify(d, null, 2);
+    if (!r.ok) { $("status").innerHTML = `<span class="err">Error ${r.status}: ${typeof d.detail === "string" ? d.detail : "see response"}</span>`; return; }
+    $("status").innerHTML = `<span class="ok">Done in ${((performance.now() - t0) / 1000).toFixed(2)} s</span>`;
+    let c = "";
+    if ("price" in d) c += card("Price", fmt(d.price), "± " + fmt(d.stderr));
+    if ("upper_bound" in d) c += card("95% price range", `${fmt(d.price_range95[0])} – ${fmt(d.price_range95[1])}`);
+    if ("speedup" in d && d.speedup) c += card("Speed-up", fmt(d.speedup) + "×", "vs plain Monte Carlo");
+    if ("method" in d) c += card("Method", d.method.replace("_", " "));
+    if ("european_price" in d) c += card("European price", fmt(d.european_price));
+    if ("path_steps" in d && !("price" in d)) c += card("Path-steps used", fmt(d.path_steps));
+    $("cards").innerHTML = c;
+  } catch (err) { $("status").innerHTML = `<span class="err">${err.message}</span>`; }
+  finally { $("run").disabled = false; }
+};
+</script>
+</body>
+</html>

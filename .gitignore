@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
+site/
+*.sqlite3
+API_KEY.txt
+server.log
+server.pid

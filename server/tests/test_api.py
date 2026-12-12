@@ -1,0 +1,103 @@
+import os
+import tempfile
+
+import pytest
+
+os.environ["ROUGHCV_DB"] = os.path.join(tempfile.mkdtemp(), "test.sqlite3")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from server import keys  # noqa: E402
+from server.app import app  # noqa: E402
+
+client = TestClient(app)
+
+
+@pytest.fixture(scope="module")
+def key():
+    return keys.create_key("tester", "pro")
+
+
+def H(k):
+    return {"X-API-Key": k}
+
+
+def test_health():
+    assert client.get("/health").json()["status"] == "ok"
+
+
+def test_auth_required_and_rejects_bad_key():
+    assert client.post("/v1/price/rough-bergomi", json={}).status_code == 401  # missing header
+    assert client.post("/v1/price/rough-bergomi", json={}, headers=H("rcv_nope")).status_code == 401
+
+
+def test_rough_bergomi_adapted_log(key):
+    r = client.post("/v1/price/rough-bergomi", headers=H(key), json={
+        "payoff": "log", "features": "adapted", "level": 3, "n_steps": 32, "n_fit": 5000, "n_test": 5000})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["variance_fraction"] < 0.01 and abs(body["price"] + 0.02) < 5 * body["stderr"] + 1e-4
+
+
+def test_heston_is_and_american(key):
+    r = client.post("/v1/price/heston", headers=H(key), json={"strike": 1.3, "n_fit": 5000, "n_test": 5000, "n_steps": 50})
+    assert r.status_code == 200, r.text and r.json()["tilt"] > 0
+    a = client.post("/v1/price/american", headers=H(key), json={"r": 0.06, "n_fit": 5000, "n_test": 5000, "cv_width": 32})
+    assert a.status_code == 200, a.text
+    assert abs(a.json()["price"] - 0.058) < 0.004
+    bad = client.post("/v1/price/american", headers=H(key), json={"model": "heston", "r": 0.05})
+    assert bad.status_code == 422
+
+
+def test_hawkes_and_validation(key):
+    ok = client.post("/v1/estimate/hawkes", headers=H(key), json={
+        "mu": [0.8, 0.8], "alpha": [[0.9, 0.3], [0.3, 0.9]], "beta": [[2.5, 2.5], [2.5, 2.5]], "n_fit": 500, "n_test": 500})
+    assert ok.status_code == 200, ok.text
+    explosive = client.post("/v1/estimate/hawkes", headers=H(key), json={
+        "mu": [1.0], "alpha": [[3.0]], "beta": [[1.0]]})
+    assert explosive.status_code == 422
+    assert client.post("/v1/price/rough-bergomi", headers=H(key), json={"H": 0.7}).status_code == 422
+
+
+def test_usage_metering_quota_and_revoke():
+    k = keys.create_key("small", "free")
+    client.post("/v1/price/rough-bergomi", headers=H(k), json={"n_steps": 16, "level": 2, "n_fit": 2000, "n_test": 2000})
+    u = client.get("/v1/usage", headers=H(k)).json()
+    assert u["requests"] == 1 and u["path_steps"] == 2 * 4000 * 16
+    big = client.post("/v1/price/rough-bergomi", headers=H(k), json={"n_fit": 60_000, "n_test": 1000})
+    assert big.status_code == 413
+    keys.charge(keys.lookup(k)["key_hash"], keys.PLANS["free"]["quota"])
+    assert client.post("/v1/price/rough-bergomi", headers=H(k), json={"n_steps": 16}).status_code == 429
+    keys.revoke_key(k)
+    assert client.get("/v1/usage", headers=H(k)).status_code == 401
+
+
+def test_root_redirects_to_docs():
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307) and r.headers["location"] == "/playground"
+    assert "roughcv playground" in client.get("/playground").text
+
+
+def test_heston_auto_skips_tilt_at_the_money(key):
+    r = client.post("/v1/price/heston", headers=H(key), json={"strike": 1.0, "n_steps": 50, "n_fit": 5000, "n_test": 5000})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["tilt"] == 0 and d["method"] == "spectral_cv" and d["speedup"] > 5
+
+
+def test_american_upper_bound(key):
+    r = client.post("/v1/price/american", headers=H(key), json={
+        "model": "black_scholes", "r": 0.05, "n_steps": 20, "n_fit": 5000, "n_test": 5000, "cv_width": 16,
+        "upper_bound": True, "n_outer": 200, "n_inner": 40})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["upper_bound"] >= d["price"] - 4 * d["stderr"]
+    lo, hi = d["price_range95"]
+    assert lo < 0.0609 < hi + 0.002
+    bad = client.post("/v1/price/american", headers=H(key), json={"model": "rough_heston", "upper_bound": True})
+    assert bad.status_code == 422
+
+
+def test_seed_keys_from_env(monkeypatch):
+    monkeypatch.setenv("ROUGHCV_SEED_KEYS", "rcv_seedtest123:demo:free")
+    assert keys.seed_from_env() == 1 and keys.seed_from_env() == 1
+    assert keys.lookup("rcv_seedtest123")["plan"] == "free"
