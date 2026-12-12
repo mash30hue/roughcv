@@ -260,6 +260,40 @@ def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
             "path_steps": cost}
 
 
+class InstantRoughHestonRequest(BaseModel):
+    H: float = Field(0.1, description="Hurst parameter, 0.05 to 0.45")
+    lam: float = Field(0.3, description="mean-reversion speed, 0.1 to 4")
+    theta: float = Field(0.02, description="long-run variance, 0.005 to 0.16")
+    nu: float = Field(0.3, description="vol of vol, 0.05 to 1")
+    rho: float = Field(-0.7, description="spot-vol correlation, -0.95 to 0.5")
+    V0: float = Field(0.02, description="initial variance, 0.005 to 0.16")
+    S0: float = Field(1.0, gt=0.0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    T: float = Field(1.0, description="maturity in years, 1 week to 2")
+    strikes: list[float] = Field([0.9, 1.0, 1.1], min_length=1, max_length=50)
+    payoff: Literal["call", "put"] = "call"
+
+
+@app.post("/v1/instant/rough-heston")
+def instant_rough_heston(req: InstantRoughHestonRequest, info: dict = Depends(auth)):
+    """Neural surrogate of the rough Heston semi-closed-form pricer: implied vols and prices in
+    milliseconds, with 95% conformal error bars. Out-of-range inputs get 422."""
+    from roughcv.surrogate_rheston import default as _rh
+    if any(k <= 0 for k in req.strikes):
+        raise HTTPException(422, "strikes must be positive")
+    cost = meter(info, len(req.strikes), INSTANT_COST_PER_STRIKE)
+    t0 = time.perf_counter()
+    try:
+        out = _rh().price(req.H, req.lam, req.theta, req.nu, req.rho, req.V0, req.T, req.strikes,
+                          S0=req.S0, r=req.r, kind=req.payoff)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(422, str(e))
+    keys.charge(info["key_hash"], cost)
+    res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
+    return {"model": "rheston-surrogate-v1", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
+            "path_steps": cost}
+
+
 @app.post("/v1/instant/rough-bergomi/greeks")
 def instant_rough_bergomi_greeks(req: InstantRequest, info: dict = Depends(auth)):
     """Greeks of the instant model: delta, gamma (smile-consistent, sticky moneyness), dP/dxi,
