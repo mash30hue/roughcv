@@ -96,7 +96,7 @@ class Calibrator:
         tlo, thi = self.sg.t_range
         self.reason = np.full(len(data.T), "", dtype=object)
         self.reason[~np.isfinite(data.iv)] = "price outside no-arbitrage bounds"
-        self.reason[(data.T < tlo) | (data.T > thi)] = f"maturity outside [{tlo:g}, {thi:g}] years"
+        self.reason[(data.T < tlo) | (data.T > thi)] = "maturity outside the model's range"
         # moneyness: use the ATM-ish level of each maturity as a xi proxy; keep a 10% margin
         k = np.log(data.K / data.F)
         self.mats = np.unique(data.T[self.reason == ""])
@@ -235,12 +235,31 @@ def butterfly_violations(sg, H, eta, rho, xi, T, F, n=121):
     return int(np.sum(conv < -1e-10 * F))
 
 
+def auto_time_scale(data: Quotes, sg: Surrogate) -> float:
+    """Clock change for high-vol markets (crypto).  Rough Bergomi is invariant under
+    T -> cT, xi -> xi/c, eta -> eta c^-H (implied vol -> iv/sqrt(c), total variance unchanged),
+    so a market whose vols exceed the model's xi range is fitted on a slower clock and
+    mapped back exactly.  Returns c >= 1, capped so the longest maturity stays in range."""
+    ok = np.isfinite(data.iv) & (data.T > 0)
+    if not ok.any():
+        return 1.0
+    k = np.abs(np.log(data.K / data.F))
+    atm = [data.iv[ok & (data.T == t)][np.argmin(k[ok & (data.T == t)])] ** 2 for t in np.unique(data.T[ok])]
+    c = max(1.0, float(np.median(atm)) / (0.6 * sg.box[3][1]))   # ATM variance at 60% of the xi ceiling
+    return float(max(1.0, min(c, sg.t_range[1] / float(np.max(data.T[ok])))))
+
+
 def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", starts=4,
-              default_spread=0.005, profile=True, sg: Surrogate | None = None):
-    """Fit rough Bergomi to quotes.  Returns a JSON-ready dict."""
+              default_spread=0.005, profile=True, sg: Surrogate | None = None, time_scale="auto"):
+    """Fit rough Bergomi to quotes.  Returns a JSON-ready dict (in the market's own clock)."""
     import time
     t0 = time.perf_counter()
+    sg = sg or default()
     data = prepare(quotes, S0, r, q, forwards, default_spread)
+    c = auto_time_scale(data, sg) if time_scale == "auto" else float(time_scale or 1.0)
+    if c != 1.0:
+        sc = math.sqrt(c)
+        data = Quotes(data.T * c, data.K, data.F, data.iv / sc, data.spread / sc)
     cal = Calibrator(data, xi_mode, sg)
     res = cal.fit(starts)
     H, eta, rho, xis = cal.to_params(res.x)
@@ -265,14 +284,16 @@ def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", start
     cov = D @ cov_x @ D.T
     se = np.sqrt(np.maximum(np.diag(cov), 0))
     corr_H_eta = float(cov[0, 1] / (se[0] * se[1])) if se[0] > 0 and se[1] > 0 else None
-    out_params = {"H": H, "eta": eta, "rho": rho}
-    stderr = {"H": se[0], "eta": se[1], "rho": se[2]}
+    # map back from the fitting clock (see auto_time_scale): eta c^H, xi c, T / c, vols x sqrt(c)
+    ch, sc = c ** H, math.sqrt(c)
+    out_params = {"H": H, "eta": eta * ch, "rho": rho}
+    stderr = {"H": se[0], "eta": se[1] * ch, "rho": se[2]}
     if cal.n_xi == 1:
-        out_params["xi"] = float(xis[0])
-        stderr["xi"] = se[3]
+        out_params["xi"] = float(xis[0] * c)
+        stderr["xi"] = se[3] * c
     else:
-        out_params["xi"] = {f"{t:g}": float(v) for t, v in zip(cal.mats, xis)}
-        stderr["xi"] = {f"{t:g}": float(v) for t, v in zip(cal.mats, se[3:])}
+        out_params["xi"] = {f"{t / c:g}": float(v * c) for t, v in zip(cal.mats, xis)}
+        stderr["xi"] = {f"{t / c:g}": float(v * c) for t, v in zip(cal.mats, se[3:])}
     H_interval = None
     if profile:
         grid, prof = cal.profile_H(res.x, res.cost, scale)
@@ -292,11 +313,11 @@ def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", start
     quotes_out = []
     j = 0
     for i in range(len(data.T)):
-        row = {"T": float(data.T[i]), "K": float(data.K[i]),
-               "market_iv": None if not np.isfinite(data.iv[i]) else float(data.iv[i])}
+        row = {"T": float(data.T[i] / c), "K": float(data.K[i]),
+               "market_iv": None if not np.isfinite(data.iv[i]) else float(data.iv[i] * sc)}
         if cal.used[i]:
-            row.update(model_iv=float(m[j]), residual_vol_pts=float(100 * resid[j]),
-                       model_band95_vol_pts=float(100 * band[j]), clipped=bool(z[j] != zc[j]))
+            row.update(model_iv=float(m[j] * sc), residual_vol_pts=float(100 * resid[j] * sc),
+                       model_band95_vol_pts=float(100 * band[j] * sc), clipped=bool(z[j] != zc[j]))
             j += 1
         else:
             row["excluded"] = cal.reason[i]
@@ -305,7 +326,7 @@ def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", start
     for t in cal.mats:
         F = float(cal.d.F[cal.d.T == t][0])
         xi_t = float(xis[np.searchsorted(cal.mats, t)] if cal.n_xi > 1 else xis[0])
-        arb[f"{t:g}"] = butterfly_violations(cal.sg, H, min(max(eta, b[1][0]), b[1][1]), rho, xi_t, t, F)
+        arb[f"{t / c:g}"] = butterfly_violations(cal.sg, H, min(max(eta, b[1][0]), b[1][1]), rho, xi_t, t, F)
     warnings = []
     if len(cal.mats) < 2:
         warnings.append("one maturity only: H and eta are not separately identified (only eta*T^H is)")
@@ -323,11 +344,12 @@ def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", start
         "stderr": {k: (float(v) if not isinstance(v, dict) else v) for k, v in stderr.items()},
         "H_interval95": H_interval,
         "corr_H_eta": corr_H_eta,
-        "rmse_vol_pts": float(100 * np.sqrt(np.mean(resid ** 2))),
-        "max_abs_residual_vol_pts": float(100 * np.max(np.abs(resid))),
+        "rmse_vol_pts": float(100 * sc * np.sqrt(np.mean(resid ** 2))),
+        "max_abs_residual_vol_pts": float(100 * sc * np.max(np.abs(resid))),
         "reduced_chi2": float(red_chi2),
         "n_quotes_used": int(cal.used.sum()),
-        "maturities": [float(t) for t in cal.mats],
+        "maturities": [float(t / c) for t in cal.mats],
+        "time_scale": c,
         "on_edge": on_edge,
         "butterfly_violations": arb,
         "warnings": warnings,

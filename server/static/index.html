@@ -98,7 +98,8 @@ pre{margin:8px 0 0;padding:12px 14px;background:var(--bg);border:1px solid var(-
 .author-links{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-family:var(--font-mono);font-size:.84rem}
 footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--font-mono);font-size:.82rem;color:var(--muted)}
 @media (max-width:860px){.demo-grid,.two-col{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.nav{gap:14px;font-size:.85rem}}
-.mkt-tabs{display:flex;gap:6px;margin:16px 0 0;flex-wrap:wrap}
+.mkt-groups{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:16px}.mkt-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mkt-glabel{font-family:var(--font-mono);font-size:.74rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.mkt-tabs{display:flex;gap:6px;flex-wrap:wrap}
 .mkt-tab{background:var(--bg);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:6px 12px;font-family:var(--font-mono);font-size:.82rem;cursor:pointer}
 .mkt-tab.active{color:var(--text);border-color:var(--accent)}
 .live-grid{display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start;margin-top:14px}
@@ -174,9 +175,9 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 
 <section id="live">
 <div class="wrap">
-<h2>Today's index smiles, calibrated in under a second</h2>
-<p class="muted">Every 30 minutes during market hours, roughcv calibrates rough Bergomi (H, eta, rho, and a forward variance level per maturity) to the delayed option chain of each index using the AI model. Dots are market implied vols from mid quotes; lines are the fitted model. Data is free, delayed and unofficial: a demonstration, not a trading signal.</p>
-<div class="mkt-tabs" role="tablist"><button type="button" class="mkt-tab active" data-sym="spx">S&amp;P 500 (SPX)</button><button type="button" class="mkt-tab" data-sym="nifty">NIFTY 50</button><button type="button" class="mkt-tab" data-sym="banknifty">NIFTY Bank</button></div>
+<h2>Today's market smiles: indices, crypto and commodities, calibrated in under a second</h2>
+<p class="muted">Every hour (crypto around the clock, US-listed options during market hours) roughcv calibrates rough Bergomi (H, eta, rho, and a forward variance level per maturity) to each option chain using the AI model. Dots are market implied vols from mid quotes (or last trades when the market is closed); lines are the fitted model. Data is free and unofficial (Yahoo Finance, delayed; Deribit for crypto): a demonstration, not a trading signal.</p>
+<div class="mkt-groups"><div class="mkt-group"><span class="mkt-glabel">World indices</span><div class="mkt-tabs" role="tablist"><button type="button" class="mkt-tab active" data-sym="spx">S&amp;P 500</button><button type="button" class="mkt-tab" data-sym="ndx">Nasdaq-100</button><button type="button" class="mkt-tab" data-sym="efa">Developed ex-US</button><button type="button" class="mkt-tab" data-sym="eem">Emerging markets</button></div></div><div class="mkt-group"><span class="mkt-glabel">Crypto</span><div class="mkt-tabs" role="tablist"><button type="button" class="mkt-tab" data-sym="btc">Bitcoin</button><button type="button" class="mkt-tab" data-sym="eth">Ether</button></div></div><div class="mkt-group"><span class="mkt-glabel">Commodities</span><div class="mkt-tabs" role="tablist"><button type="button" class="mkt-tab" data-sym="gld">Gold</button><button type="button" class="mkt-tab" data-sym="slv">Silver</button><button type="button" class="mkt-tab" data-sym="uso">Crude oil</button></div></div></div>
 <div class="live-grid">
 <div class="panel"><svg id="live-svg" class="smile-svg" viewBox="0 0 680 380" role="img" aria-label="Market implied vols and fitted rough Bergomi smiles"></svg><div class="legend" id="live-legend"></div></div>
 <div class="panel"><h3 id="live-title">Loading&hellip;</h3><table class="ptable"><tbody id="live-params"></tbody></table><p class="muted" id="live-meta" style="margin-top:12px;font-size:.8rem"></p></div>

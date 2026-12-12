@@ -151,18 +151,34 @@ def simulate_tilted(model: Heston, th: float, n_paths: int, rng: np.random.Gener
 def optimal_tilt(model: Heston, payoff, n_pilot: int = 4_000, grid=None, seed: int = 0) -> float:
     """Pick th minimising Var_Q(Y w), measured on a short pilot run under each candidate Q_th.
     (Estimating E_P[Y^2 e^{-th X_T}] from plain paths instead is unreliable for large th:
-    it is dominated by a handful of paths.)"""
-    grid = np.arange(0.0, 16.5, 1.0) if grid is None else grid
+    it is dominated by a handful of paths.)
+
+    Both directions are searched: th > 0 pushes paths up (out-of-the-money calls), th < 0
+    pushes them down (out-of-the-money puts).  A tilt is only eligible if its pilot sees the
+    payoff on enough paths and its estimate agrees with the untilted pilot; otherwise a tilt
+    that misses the payoff region would look like "zero variance"."""
+    grid = np.concatenate([np.arange(-16.0, 0.0, 1.0), np.arange(0.0, 16.5, 1.0)]) if grid is None else grid
+    min_hits = max(20, n_pilot // 100)
+    base = payoff(model.simulate(n_pilot, np.random.default_rng(seed + 1)))
+    base_mean, base_se = base.mean(), base.std(ddof=1) / np.sqrt(n_pilot)
     best, best_val = 0.0, np.inf
     for th in grid:
         try:
-            sim = simulate_tilted(model, float(th), n_pilot, np.random.default_rng(seed))
-        except ValueError:
+            sim = simulate_tilted(model, float(th), n_pilot, np.random.default_rng(seed)) if th != 0.0 else \
+                {**model.simulate(n_pilot, np.random.default_rng(seed)), "weight": np.ones(n_pilot)}
+        except (ValueError, FloatingPointError):
             continue
         w = sim["weight"]
-        if abs(w.mean() - 1.0) > 3 * w.std() / np.sqrt(len(w)) + 0.01:
+        if not np.all(np.isfinite(w)) or abs(w.mean() - 1.0) > 3 * w.std() / np.sqrt(len(w)) + 0.01:
             continue  # likelihood ratio no longer reliable at this tilt (heavy tails)
-        val = np.var(payoff(sim) * w)
+        y = payoff(sim)
+        if np.count_nonzero(y) < min_hits:
+            continue  # the pilot barely sees the payoff: its variance estimate is meaningless
+        yw = y * w
+        se = yw.std(ddof=1) / np.sqrt(n_pilot)
+        if base_se > 0 and abs(yw.mean() - base_mean) > 4 * np.hypot(se, base_se):
+            continue  # disagrees with plain Monte Carlo: reject
+        val = np.var(yw)
         if val < best_val:
             best, best_val = float(th), val
     return best
@@ -183,7 +199,7 @@ def price_heston(model: Heston, payoff, tilt: float | str | None = "auto", degre
         n_p = 4_000
         a = _heston_run(model, payoff, 0.0, _auto_degree(0.0), n_p, n_p, prng)
         b = _heston_run(model, payoff, th, _auto_degree(th), n_p, n_p, prng)
-        if a.stderr <= b.stderr:
+        if a.stderr <= b.stderr or not b.stderr > 0:
             th = 0.0
     if degree is None:
         degree = _auto_degree(th)

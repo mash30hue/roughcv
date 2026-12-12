@@ -2,12 +2,12 @@
 
 Runs on a schedule in GitHub Actions (see .github/workflows/live.yml) and writes
 live/out/<symbol>.json with the fitted parameters, the fitted smile per maturity
-and market implied vols computed from mid quotes.  Sources are free, delayed and
-unofficial (Yahoo Finance via yfinance for SPX; the NSE website option chain
-for NIFTY and BANKNIFTY), so the output is for demonstration only.  Raw bid/ask
-prices are not written out.
+and market implied vols computed from mid quotes.  Sources are free and
+unofficial: Yahoo Finance via yfinance (delayed) for US-listed index and ETF
+options, and Deribit's public API for bitcoin and ether options.  Output is for
+demonstration only; raw bid/ask prices are not written out.
 
-Usage: python live/fetch_calibrate.py SPX NIFTY BANKNIFTY
+Usage: python live/fetch_calibrate.py SPX NDX EFA EEM GLD SLV USO BTC ETH
 """
 from __future__ import annotations
 
@@ -28,15 +28,14 @@ from roughcv.surrogate import default  # noqa: E402
 OUT = os.path.join(os.path.dirname(__file__), "out")
 TARGET_T = (0.1, 0.2, 0.35, 0.5, 0.75, 1.0, 1.5)   # maturities to pick (years), nearest available
 MAX_PER_EXPIRY = 30
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 
 
-def pick_expiries(expiries, now):
+def pick_expiries(expiries, now, targets=TARGET_T):
     """expiries: list of (label, datetime).  Choose the nearest to each target T in [0.1, 2]."""
     cand = [(lab, (d - now).total_seconds() / (365.25 * 86400)) for lab, d in expiries]
     cand = [(lab, T) for lab, T in cand if 0.1 <= T <= 2.0]
     chosen = []
-    for t in TARGET_T:
+    for t in targets:
         if not cand:
             break
         lab, T = min(cand, key=lambda c: abs(math.log(c[1] / t)))
@@ -46,20 +45,24 @@ def pick_expiries(expiries, now):
 
 
 def smile_from_chain(K, cb, ca, pb, pa, T, cl=None, pl=None):
-    """Strike arrays with call/put bid/ask (NaN if missing) -> forward, discount, OTM quotes.
+    """Strike arrays with call/put bid/ask (NaN if missing), optional last prices ->
+    forward, discount, out-of-the-money quotes, quote type.
 
+    Per strike, the price is the bid/ask mid when the market is two-sided, else the last
+    trade (markets closed or illiquid), which gets a wider error (1 vol pt).
     Forward and discount factor from put-call parity on near-the-money strikes:
-    C - P = D (F - K), a straight line in K (least squares on mids)."""
-    live = (np.isfinite(cb) & (cb > 0) & np.isfinite(ca) & (ca >= cb)).sum() >= 5
-    if not live and cl is not None:
-        # market closed (no bids): use last traded prices, marked by a wide spread
-        cb, ca, pb, pa = cl, cl, pl, pl
-    cm, pm = 0.5 * (cb + ca), 0.5 * (pb + pa)
-    ok = np.isfinite(cm) & np.isfinite(pm) & (cm > 0) & (pm > 0)
+    C - P = D (F - K), a straight line in K (least squares)."""
+    nan = np.full(len(K), np.nan)
+    cl = nan if cl is None else cl
+    pl = nan if pl is None else pl
+    two_c = np.isfinite(cb) & np.isfinite(ca) & (cb > 0) & (ca >= cb) & ((ca - cb) <= 0.5 * (ca + cb))
+    two_p = np.isfinite(pb) & np.isfinite(pa) & (pb > 0) & (pa >= pb) & ((pa - pb) <= 0.5 * (pa + pb))
+    cm = np.where(two_c, 0.5 * (cb + ca), np.where(cl > 0, cl, np.nan))
+    pm = np.where(two_p, 0.5 * (pb + pa), np.where(pl > 0, pl, np.nan))
+    ok = np.isfinite(cm) & np.isfinite(pm)
     if ok.sum() < 3:
         raise ValueError("not enough strikes with both call and put prices for put-call parity")
     Kk, y = K[ok], (cm - pm)[ok]
-    # use the strikes where |C - P| is smallest (closest to the money)
     near = np.argsort(np.abs(y))[: max(3, min(10, len(y)))]
     A = np.column_stack([np.ones(len(near)), -Kk[near]])
     (a, D), *_ = np.linalg.lstsq(A, y[near], rcond=None)
@@ -67,120 +70,92 @@ def smile_from_chain(K, cb, ca, pb, pa, T, cl=None, pl=None):
         D = 1.0
         a = np.median(y[near] + Kk[near])
     F = a / D
-    quotes = []
+    quotes, n_mid = [], 0
     for i in range(len(K)):
         put = K[i] < F
-        b, s = (pb[i], pa[i]) if put else (cb[i], ca[i])
-        if not (np.isfinite(b) and np.isfinite(s)) or b <= 0 or s < b or (s - b) > 0.5 * (s + b):
+        price, two, b, s_ = (pm[i], two_p[i], pb[i], pa[i]) if put else (cm[i], two_c[i], cb[i], ca[i])
+        if not np.isfinite(price) or price <= 0:
             continue
-        mid = 0.5 * (b + s)
-        iv = black_iv(mid, F, K[i], T, D, "put" if put else "call")
+        kind = "put" if put else "call"
+        iv = black_iv(price, F, K[i], T, D, kind)
         if not np.isfinite(iv):
             continue
-        ivb = black_iv(b, F, K[i], T, D, "put" if put else "call")
-        iva = black_iv(s, F, K[i], T, D, "put" if put else "call")
-        half = 0.5 * (iva - ivb) if np.isfinite(ivb) and np.isfinite(iva) else 0.01
-        if not live:
-            half = 0.01
-        quotes.append({"T": T, "K": float(K[i]), "iv": float(iv), "spread": float(max(half, 0.0025))})
-    # thin to at most MAX_PER_EXPIRY strikes, evenly in log-moneyness
+        half = 0.01
+        if two:
+            ivb, iva = black_iv(b, F, K[i], T, D, kind), black_iv(s_, F, K[i], T, D, kind)
+            if np.isfinite(ivb) and np.isfinite(iva):
+                half = max(0.5 * (iva - ivb), 0.0025)
+            n_mid += 1
+        quotes.append({"T": T, "K": float(K[i]), "iv": float(iv), "spread": float(half)})
     if len(quotes) > MAX_PER_EXPIRY:
         idx = np.unique(np.linspace(0, len(quotes) - 1, MAX_PER_EXPIRY).round().astype(int))
         quotes = [quotes[j] for j in idx]
-    return F, D, quotes, ("bid/ask mid" if live else "last traded (market closed)")
+    kind = "bid/ask mid" if n_mid >= 0.8 * max(len(quotes), 1) else ("last traded (market closed)" if n_mid <= 0.2 * max(len(quotes), 1) else "mixed mid and last traded")
+    return F, D, quotes, kind
 
 
-def fetch_spx():
-    import yfinance as yf
-    tk = yf.Ticker("^SPX")
-    now = dt.datetime.now(dt.timezone.utc)
-    exps = [(e, dt.datetime.strptime(e, "%Y-%m-%d").replace(hour=21, tzinfo=dt.timezone.utc)) for e in tk.options]
-    spot = float(tk.history(period="5d")["Close"].iloc[-1])
-    out, last_trade = [], None
-    for lab, T in pick_expiries(exps, now):
-        ch = tk.option_chain(lab)
-        try:
-            last_trade = max(last_trade or ch.calls["lastTradeDate"].max(), ch.calls["lastTradeDate"].max())
-        except Exception:
-            pass
-        c = ch.calls.set_index("strike")[["bid", "ask", "lastPrice"]]
-        p = ch.puts.set_index("strike")[["bid", "ask", "lastPrice"]]
-        j = c.add_suffix("_c").join(p.add_suffix("_p"), how="inner").sort_index()
-        j = j[(j.index > 0.5 * spot) & (j.index < 1.5 * spot)]
-        K = j.index.to_numpy(float)
-        cols = [j[col].to_numpy(float) for col in ("bid_c", "ask_c", "bid_p", "ask_p", "lastPrice_c", "lastPrice_p")]
-        try:
-            out.append((lab, T, *smile_from_chain(K, *cols[:4], T, cols[4], cols[5])))
-        except ValueError as e:
-            print("skip", lab, e, "| strikes", len(K), "call bid>0", int((cols[0] > 0).sum()), "put bid>0", int((cols[2] > 0).sum()),
-                  "call last>0", int((cols[4] > 0).sum()), "put last>0", int((cols[5] > 0).sum()), "calls", len(c), "puts", len(p))
-        time.sleep(0.5)
-    return {"symbol": "SPX", "name": "S&P 500 index options", "source": "Yahoo Finance via yfinance (delayed, unofficial)",
-            "spot": spot, "currency": "USD",
-            "data_time": last_trade.strftime("%Y-%m-%d %H:%M UTC") if last_trade is not None else None}, out
+YAHOO = {  # symbol -> (Yahoo ticker, display name, group)
+    "SPX": ("^SPX", "S&P 500 index options", "World indices"),
+    "NDX": ("^NDX", "Nasdaq-100 index options", "World indices"),
+    "EFA": ("EFA", "MSCI EAFE ETF options (Europe, Japan, Asia-Pacific)", "World indices"),
+    "EEM": ("EEM", "MSCI Emerging Markets ETF options", "World indices"),
+    "GLD": ("GLD", "Gold (SPDR Gold Shares ETF options)", "Commodities"),
+    "SLV": ("SLV", "Silver (iShares Silver Trust ETF options)", "Commodities"),
+    "USO": ("USO", "Crude oil (United States Oil Fund ETF options)", "Commodities"),
+}
+CRYPTO = {"BTC": "Bitcoin options", "ETH": "Ether options"}
 
 
-def fetch_nse(symbol):
-    """NSE moved its site to nseindia.in (2026): contract info lists expiries, option-chain-v3 gives one expiry."""
+def fetch_deribit(cur):
+    """Deribit public API: all listed options in one call.  Prices are in coin; the
+    underlying of each expiry is its futures price, used as the forward."""
     import requests
-    base = "https://www.nseindia.in"
-    s = requests.Session()
-    s.headers.update({"User-Agent": UA, "Accept": "*/*", "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8",
-                      "X-Requested-With": "XMLHttpRequest", "Referer": base + "/option-chain"})
-    s.get(base + "/option-chain", timeout=20)
-
-    def get(path, **params):
-        r = s.get(base + "/api" + path, params=params, timeout=20)
-        try:
-            return r.json()
-        except ValueError:
-            raise RuntimeError(f"NSE returned non-JSON (HTTP {r.status_code}) for {path}: likely blocked")
-    info = get("/option-chain-contract-info", symbol=symbol)
-    ist = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    r = requests.get("https://www.deribit.com/api/v2/public/get_book_summary_by_currency",
+                     params={"currency": cur, "kind": "option"}, timeout=30, headers={"User-Agent": "roughcv-demo"})
+    r.raise_for_status()
+    rows = r.json()["result"]
     now = dt.datetime.now(dt.timezone.utc)
-    exps = [(e, dt.datetime.strptime(e, "%d-%b-%Y").replace(hour=15, minute=30, tzinfo=ist)) for e in info["expiryDates"]]
-    out, spot, stamp = [], None, None
-
-    def num(d, *names):
-        for n in names:
-            v = d.get(n)
-            if v not in (None, "", "-"):
-                try:
-                    return float(v)
-                except (TypeError, ValueError):
-                    pass
-        return np.nan
-    for lab, T in pick_expiries(exps, now):
-        js = get("/option-chain-v3", type="Indices", symbol=symbol, expiry=lab)
-        rec = js.get("records", js)
-        spot = spot or num(rec, "underlyingValue")
-        stamp = stamp or rec.get("timestamp") or js.get("timestamp")
-        rows = rec.get("data") or js.get("filtered", {}).get("data") or []
-        rows = [x for x in rows if "CE" in x and "PE" in x]
-        rows.sort(key=lambda x: float(x["strikePrice"]))
-        if not rows:
-            continue
-        spot = spot if np.isfinite(spot or np.nan) else num(rows[0]["CE"], "underlyingValue")
-        K = np.array([float(x["strikePrice"]) for x in rows])
-        g = lambda side, *f: np.array([num(x[side], *f) for x in rows])
-        keep = (K > 0.6 * spot) & (K < 1.4 * spot)
-        arr = [a[keep] for a in (K, g("CE", "buyPrice1", "bidprice", "bidPrice"), g("CE", "sellPrice1", "askPrice", "askprice"),
-                                 g("PE", "buyPrice1", "bidprice", "bidPrice"), g("PE", "sellPrice1", "askPrice", "askprice"),
-                                 g("CE", "lastPrice"), g("PE", "lastPrice"))]
+    by_exp = {}
+    for x in rows:
         try:
-            out.append((lab, T, *smile_from_chain(*arr[:5], T, arr[5], arr[6])))
-        except ValueError as e:
-            print("skip", lab, e)
-        time.sleep(0.7)
-    if spot is None or not np.isfinite(spot):
-        raise RuntimeError("no underlying value in NSE response")
-    names = {"NIFTY": "NIFTY 50 index options", "BANKNIFTY": "NIFTY Bank index options"}
-    return {"symbol": symbol, "name": names.get(symbol, symbol), "source": "NSE website option chain (delayed, unofficial)",
-            "spot": spot, "currency": "INR", "data_time": (stamp + " IST") if stamp else None}, out
+            _, e, k, cp = x["instrument_name"].split("-")
+        except ValueError:
+            continue
+        by_exp.setdefault(e, []).append((float(k), cp, x))
+    exps = [(e, dt.datetime.strptime(e, "%d%b%y").replace(hour=8, tzinfo=dt.timezone.utc)) for e in by_exp]
+    out, spot, stamp = [], None, 0
+    for lab, T in pick_expiries(exps, now, targets=(0.1, 0.2, 0.35, 0.5, 0.75)):
+        xs = by_exp[lab]
+        F = float(np.median([x["underlying_price"] for _, _, x in xs if x.get("underlying_price")]))
+        quotes = []
+        for K, cp, x in sorted(xs, key=lambda t: t[0]):
+            put = cp == "P"
+            if put != (K < F):
+                continue  # out-of-the-money side only
+            b, a = x.get("bid_price"), x.get("ask_price")
+            stamp = max(stamp, x.get("creation_timestamp") or 0)
+            if not b or not a or b <= 0 or a < b or (a - b) > 0.5 * (a + b):
+                continue
+            kind = "put" if put else "call"
+            iv = black_iv(0.5 * (a + b) * F, F, K, T, 1.0, kind)
+            ivb, iva = black_iv(b * F, F, K, T, 1.0, kind), black_iv(a * F, F, K, T, 1.0, kind)
+            if not np.isfinite(iv):
+                continue
+            half = 0.5 * (iva - ivb) if np.isfinite(ivb) and np.isfinite(iva) else 0.02
+            quotes.append({"T": T, "K": K, "iv": float(iv), "spread": float(max(half, 0.0025))})
+        if len(quotes) > MAX_PER_EXPIRY:
+            idx = np.unique(np.linspace(0, len(quotes) - 1, MAX_PER_EXPIRY).round().astype(int))
+            quotes = [quotes[j] for j in idx]
+        if len(quotes) >= 5:
+            out.append((lab, T, F, 1.0, quotes, "bid/ask mid"))
+            spot = spot or F
+    t = dt.datetime.fromtimestamp(stamp / 1000, dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if stamp else None
+    return {"symbol": cur, "name": CRYPTO[cur], "group": "Crypto", "source": "Deribit public API (live, unofficial)",
+            "spot": spot, "currency": "USD", "data_time": t}, out
 
 
 def run(symbol):
-    meta, slices = fetch_spx() if symbol == "SPX" else fetch_nse(symbol)
+    meta, slices = fetch_deribit(symbol) if symbol in CRYPTO else fetch_yahoo(symbol)
     quotes, forwards = [], {}
     for lab, T, F, D, q, qtype in slices:
         quotes += q
@@ -198,7 +173,7 @@ def run(symbol):
             continue
         xi = p["xi"][key]
         zg = np.linspace(sg.z_range[0] * 0.9, sg.z_range[1] * 0.9, 41)
-        X = np.column_stack([np.tile([p["H"], min(max(p["eta"], 0.5), 3.0), p["rho"], xi, T], (len(zg), 1)), zg])
+        X = np.column_stack([np.tile([p["H"], p["eta"], p["rho"], xi, T], (len(zg), 1)), zg])
         m, s = sg.predict_rows(X)
         hw = sg.half_width(X, s, 95)
         used = [x for x in fit["quotes"] if x["T"] == T and "model_iv" in x]
@@ -219,7 +194,7 @@ def run(symbol):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     status = {}
-    for sym in sys.argv[1:] or ["SPX", "NIFTY", "BANKNIFTY"]:
+    for sym in sys.argv[1:] or [*YAHOO, *CRYPTO]:
         try:
             res = run(sym)
             with open(os.path.join(OUT, f"{sym.lower()}.json"), "w") as f:

@@ -1,11 +1,11 @@
 name: live-smile
 
-# Delayed-data demo: calibrate rough Bergomi to today's SPX, NIFTY and BANKNIFTY
+# Live-smile demo: calibrate rough Bergomi to world index, commodity and crypto option
 # smiles and publish only the fitted results to the live-data branch.
 on:
   schedule:
-    - cron: "15,45 4-10 * * 1-5"    # India market hours (IST 09:45-15:45)
-    - cron: "0,30 14-20 * * 1-5"    # US market hours
+    - cron: "5 * * * *"              # crypto, every hour (trades 24/7)
+    - cron: "35 14-20 * * 1-5"       # US-listed index, ETF and commodity options, market hours
   push:
     branches: [main]
     paths: ["live/**", ".github/workflows/live.yml"]
@@ -33,11 +33,12 @@ jobs:
           mkdir -p live/out
           git fetch -q origin live-data || true
           git checkout origin/live-data -- live/out 2>/dev/null || true
+          rm -f live/out/nifty.json live/out/banknifty.json
       - name: Fetch and calibrate
         run: |
-          if [ "${{ github.event.schedule }}" = "15,45 4-10 * * 1-5" ]; then SYMS="NIFTY BANKNIFTY";
-          elif [ "${{ github.event.schedule }}" = "0,30 14-20 * * 1-5" ]; then SYMS="SPX";
-          else SYMS="SPX NIFTY BANKNIFTY"; fi
+          if [ "${{ github.event.schedule }}" = "5 * * * *" ]; then SYMS="BTC ETH";
+          elif [ "${{ github.event.schedule }}" = "35 14-20 * * 1-5" ]; then SYMS="SPX NDX EFA EEM GLD SLV USO";
+          else SYMS="SPX NDX EFA EEM GLD SLV USO BTC ETH"; fi
           python live/fetch_calibrate.py $SYMS
       - name: Publish to the live-data branch (single commit, history not kept)
         run: |
