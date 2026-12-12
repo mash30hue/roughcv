@@ -1,5 +1,11 @@
 # roughcv 1.0
 
+```
+pip install roughcv
+```
+
+[![PyPI](https://img.shields.io/pypi/v/roughcv)](https://pypi.org/project/roughcv/)
+
 **Live playground and API: https://roughcv.onrender.com** (free instance, first request after idle takes up to a minute to wake).
 
 Monte Carlo pricing and stochastic simulation with **provable variance reduction**, as a Python
