@@ -53,7 +53,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--level", type=float, default=0.95)
     a = ap.parse_args()
-    torch.set_num_threads(4)
+    torch.set_num_threads(int(os.environ.get("TORCH_THREADS", "4")))
     d = dict(np.load(a.data))
     perm = np.random.default_rng(a.seed).permutation(len(d["X"]))
     ntr, nca = int(0.8 * len(perm)), int(0.1 * len(perm))
