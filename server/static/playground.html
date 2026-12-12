@@ -110,6 +110,11 @@ const ENDPOINTS = [
     ["H", "H", "num", 0.1, 0.04, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 3, 0.05], ["rho", "rho", "num", -0.9, -0.95, -0.1, 0.01],
     ["xi", "xi", "num", 0.04, 0.01, 0.16, 0.005], ["T", "T", "num", 0.5, 0.1, 2, 0.05], ["S0", "S0", "num", 1], ["r", "r", "num", 0, -0.1, 0.5],
     ["strikes", "strikes", "list", "0.8,0.85,0.9,0.95,1,1.05,1.1,1.15,1.2"], ["payoff", "payoff", "select", "call", ["call", "put"]], ["level", "level", "select_num", 95, [95, 68, 99]]]},
+  {name: "Instant rough Heston (AI model)", method: "POST", path: "/v1/instant/rough-heston", needsKey: true, fields: [
+    ["H", "H", "num", 0.1, 0.05, 0.45, 0.01], ["lam", "lambda", "num", 0.3, 0.1, 4, 0.05], ["theta", "theta", "num", 0.02, 0.005, 0.16, 0.005],
+    ["nu", "nu", "num", 0.3, 0.05, 1, 0.01], ["rho", "rho", "num", -0.7, -0.95, 0.5, 0.01], ["V0", "V0", "num", 0.02, 0.005, 0.16, 0.005],
+    ["T", "T", "num", 1, 0.02, 2, 0.01], ["S0", "S0", "num", 1], ["r", "r", "num", 0, -0.1, 0.5],
+    ["strikes", "strikes", "list", "0.8,0.85,0.9,0.95,1,1.05,1.1,1.15,1.2"], ["payoff", "payoff", "select", "call", ["call", "put"]]]},
   {name: "Rough Bergomi Monte Carlo", method: "POST", path: "/v1/price/rough-bergomi", needsKey: true, fields: [
     ["H", "H", "num", 0.1, 0, 0.5], ["eta", "eta", "num", 1.9], ["rho", "rho", "num", -0.9], ["xi", "xi", "num", 0.04], ["T", "T", "num", 1], ["strike", "strike", "num", 1.0],
     ["payoff", "payoff", "select", "call", ["call", "put", "log"]], ["features", "features", "select", "adapted+hedge", ["adapted+hedge", "hybrid", "signature", "hedge", "adapted"]],
@@ -319,7 +324,7 @@ function run() {
         else if (data && typeof data.seconds === "number") srv = " · server " + data.seconds.toFixed(2) + " s";
         statusLine.textContent = "Done in " + (net / 1000).toFixed(2) + " s" + srv + (demo ? " · keyless demo" : "");
         const pth = ENDPOINTS[cur].path;
-        if (cur === 0) renderInstant(data, body, net); else if (pth === "/v1/usage") renderUsage(data);
+        if (cur === 0 || pth === "/v1/instant/rough-heston") renderInstant(data, body, net); else if (pth === "/v1/usage") renderUsage(data);
         else if (pth.indexOf("/greeks") > 0) renderGreeks(data); else if (pth.indexOf("/calibrate/") > 0) renderCalib(data); else renderMC(data, body);
       });
     })

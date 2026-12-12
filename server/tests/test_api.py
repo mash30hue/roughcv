@@ -174,3 +174,13 @@ def test_instant_greeks_and_calibrate(key):
     assert abs(p["rho"] + 0.75) < 0.02 and abs(p["xi"] / 0.05 - 1) < 0.02
     bad = client.post("/v1/calibrate/rough-bergomi", headers=h, json={"quotes": [{"T": 0.5, "K": 1.0}] * 4})
     assert bad.status_code == 422
+
+
+def test_instant_rough_heston(key):
+    r = client.post("/v1/instant/rough-heston", json={"strikes": [0.9, 1.0, 1.1]}, headers=H(key))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert len(d["iv"]) == 3 and all(lo <= v <= hi for lo, v, hi in zip(d["iv_low"], d["iv"], d["iv_high"]))
+    assert abs(d["iv"][1] - 0.1138) < 0.003   # semi-closed form ATM iv for the defaults is 0.1138
+    r = client.post("/v1/instant/rough-heston", json={"H": 0.01}, headers=H(key))
+    assert r.status_code == 422
