@@ -64,11 +64,21 @@ def ensure_key(key: str, owner: str, plan: str) -> None:
 
 
 def seed_from_env(var: str = "ROUGHCV_SEED_KEYS") -> int:
-    """ROUGHCV_SEED_KEYS = "key:owner:plan,key:owner:plan". Used on hosts without a shell or a
-    persistent disk (keys come back after every restart). Returns how many were registered."""
+    """ROUGHCV_SEED_KEYS = "key:owner:plan,key:owner:plan" (a bare "key" means owner "owner", plan
+    "team"). Used on hosts without a shell or a persistent disk (keys come back after every
+    restart). Tolerates spaces, newlines and quotes pasted around the value. Returns the count."""
+    raw = os.environ.get(var, "").replace("\n", ",").replace(";", ",")
     n = 0
-    for item in filter(None, (x.strip() for x in os.environ.get(var, "").split(","))):
-        key, owner, plan = item.split(":")
+    for item in raw.split(","):
+        item = item.strip().strip("'\"").strip()
+        if not item:
+            continue
+        parts = [p.strip() for p in item.split(":")]
+        key = parts[0]
+        owner = parts[1] if len(parts) > 1 and parts[1] else "owner"
+        plan = parts[2] if len(parts) > 2 and parts[2] in PLANS else "team"
+        if not key.startswith("rcv_"):
+            continue
         ensure_key(key, owner, plan)
         n += 1
     return n

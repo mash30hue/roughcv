@@ -23,7 +23,7 @@ app = FastAPI(title="roughcv API", version=roughcv.__version__,
                           "spectral, neural and Hawkes control variates; importance sampling).")
 
 
-keys.seed_from_env()
+SEEDED_KEYS = keys.seed_from_env()
 
 
 # ---------------------------------------------------------------- auth & metering
@@ -245,4 +245,4 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": roughcv.__version__}
+    return {"status": "ok", "version": roughcv.__version__, "seeded_keys": SEEDED_KEYS}

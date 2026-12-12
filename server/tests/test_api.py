@@ -101,3 +101,7 @@ def test_seed_keys_from_env(monkeypatch):
     monkeypatch.setenv("ROUGHCV_SEED_KEYS", "rcv_seedtest123:demo:free")
     assert keys.seed_from_env() == 1 and keys.seed_from_env() == 1
     assert keys.lookup("rcv_seedtest123")["plan"] == "free"
+    monkeypatch.setenv("ROUGHCV_SEED_KEYS", ' "rcv_bare456" \n')
+    assert keys.seed_from_env() == 1 and keys.lookup("rcv_bare456")["plan"] == "team"
+    monkeypatch.setenv("ROUGHCV_SEED_KEYS", "rcv_x:me:gold")  # unknown plan -> team
+    assert keys.seed_from_env() == 1 and keys.lookup("rcv_x")["plan"] == "team"
