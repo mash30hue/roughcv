@@ -45,15 +45,19 @@ def pick_expiries(expiries, now):
     return sorted(chosen, key=lambda c: c[1])
 
 
-def smile_from_chain(K, cb, ca, pb, pa, T):
+def smile_from_chain(K, cb, ca, pb, pa, T, cl=None, pl=None):
     """Strike arrays with call/put bid/ask (NaN if missing) -> forward, discount, OTM quotes.
 
     Forward and discount factor from put-call parity on near-the-money strikes:
     C - P = D (F - K), a straight line in K (least squares on mids)."""
+    live = (np.isfinite(cb) & (cb > 0) & np.isfinite(ca) & (ca >= cb)).sum() >= 5
+    if not live and cl is not None:
+        # market closed (no bids): use last traded prices, marked by a wide spread
+        cb, ca, pb, pa = cl, cl, pl, pl
     cm, pm = 0.5 * (cb + ca), 0.5 * (pb + pa)
-    ok = np.isfinite(cm) & np.isfinite(pm) & (cb > 0) & (pb > 0)
+    ok = np.isfinite(cm) & np.isfinite(pm) & (cm > 0) & (pm > 0)
     if ok.sum() < 3:
-        raise ValueError("not enough two-sided strikes for put-call parity")
+        raise ValueError("not enough strikes with both call and put prices for put-call parity")
     Kk, y = K[ok], (cm - pm)[ok]
     # use the strikes where |C - P| is smallest (closest to the money)
     near = np.argsort(np.abs(y))[: max(3, min(10, len(y)))]
@@ -76,12 +80,14 @@ def smile_from_chain(K, cb, ca, pb, pa, T):
         ivb = black_iv(b, F, K[i], T, D, "put" if put else "call")
         iva = black_iv(s, F, K[i], T, D, "put" if put else "call")
         half = 0.5 * (iva - ivb) if np.isfinite(ivb) and np.isfinite(iva) else 0.01
+        if not live:
+            half = 0.01
         quotes.append({"T": T, "K": float(K[i]), "iv": float(iv), "spread": float(max(half, 0.0025))})
     # thin to at most MAX_PER_EXPIRY strikes, evenly in log-moneyness
     if len(quotes) > MAX_PER_EXPIRY:
         idx = np.unique(np.linspace(0, len(quotes) - 1, MAX_PER_EXPIRY).round().astype(int))
         quotes = [quotes[j] for j in idx]
-    return F, D, quotes
+    return F, D, quotes, ("bid/ask mid" if live else "last traded (market closed)")
 
 
 def fetch_spx():
@@ -93,42 +99,74 @@ def fetch_spx():
     out = []
     for lab, T in pick_expiries(exps, now):
         ch = tk.option_chain(lab)
-        c = ch.calls.set_index("strike")[["bid", "ask"]]
-        p = ch.puts.set_index("strike")[["bid", "ask"]]
+        c = ch.calls.set_index("strike")[["bid", "ask", "lastPrice"]]
+        p = ch.puts.set_index("strike")[["bid", "ask", "lastPrice"]]
         j = c.join(p, how="inner", lsuffix="_c", rsuffix="_p").sort_index()
         j = j[(j.index > 0.5 * spot) & (j.index < 1.5 * spot)]
         K = j.index.to_numpy(float)
-        out.append((lab, T, *smile_from_chain(K, *(j[col].to_numpy(float) for col in ("bid_c", "ask_c", "bid_p", "ask_p")), T)))
+        cols = [j[col].to_numpy(float) for col in ("bid_c", "ask_c", "bid_p", "ask_p", "lastPrice_c", "lastPrice_p")]
+        try:
+            out.append((lab, T, *smile_from_chain(K, *cols[:4], T, cols[4], cols[5])))
+        except ValueError as e:
+            print("skip", lab, e)
         time.sleep(0.5)
     return {"symbol": "SPX", "name": "S&P 500 index options", "source": "Yahoo Finance via yfinance (delayed, unofficial)",
             "spot": spot, "currency": "USD"}, out
 
 
 def fetch_nse(symbol):
+    """NSE moved its site to nseindia.in (2026): contract info lists expiries, option-chain-v3 gives one expiry."""
     import requests
+    base = "https://www.nseindia.in"
     s = requests.Session()
-    s.headers.update({"User-Agent": UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
-                      "Referer": "https://www.nseindia.com/option-chain"})
-    s.get("https://www.nseindia.com/option-chain", timeout=20)
-    r = s.get(f"https://www.nseindia.com/api/option-chain-indices?symbol={symbol}", timeout=20)
-    r.raise_for_status()
-    rec = r.json()["records"]
-    spot = float(rec["underlyingValue"])
+    s.headers.update({"User-Agent": UA, "Accept": "*/*", "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8",
+                      "X-Requested-With": "XMLHttpRequest", "Referer": base + "/option-chain"})
+    s.get(base + "/option-chain", timeout=20)
+
+    def get(path, **params):
+        r = s.get(base + "/api" + path, params=params, timeout=20)
+        try:
+            return r.json()
+        except ValueError:
+            raise RuntimeError(f"NSE returned non-JSON (HTTP {r.status_code}) for {path}: likely blocked")
+    info = get("/option-chain-contract-info", symbol=symbol)
     ist = dt.timezone(dt.timedelta(hours=5, minutes=30))
     now = dt.datetime.now(dt.timezone.utc)
-    exps = [(e, dt.datetime.strptime(e, "%d-%b-%Y").replace(hour=15, minute=30, tzinfo=ist)) for e in rec["expiryDates"]]
-    out = []
+    exps = [(e, dt.datetime.strptime(e, "%d-%b-%Y").replace(hour=15, minute=30, tzinfo=ist)) for e in info["expiryDates"]]
+    out, spot = [], None
+
+    def num(d, *names):
+        for n in names:
+            v = d.get(n)
+            if v not in (None, "", "-"):
+                try:
+                    return float(v)
+                except (TypeError, ValueError):
+                    pass
+        return np.nan
     for lab, T in pick_expiries(exps, now):
-        rows = [x for x in rec["data"] if x.get("expiryDate") == lab and "CE" in x and "PE" in x]
-        rows.sort(key=lambda x: x["strikePrice"])
-        K = np.array([float(x["strikePrice"]) for x in rows])
-        g = lambda side, f: np.array([float(x[side].get(f) or np.nan) for x in rows])
-        keep = (K > 0.6 * spot) & (K < 1.4 * spot)
-        arr = [a[keep] for a in (K, g("CE", "bidprice"), g("CE", "askPrice"), g("PE", "bidprice"), g("PE", "askPrice"))]
-        try:
-            out.append((lab, T, *smile_from_chain(*arr, T)))
-        except ValueError:
+        js = get("/option-chain-v3", type="Indices", symbol=symbol, expiry=lab)
+        rec = js.get("records", js)
+        spot = spot or num(rec, "underlyingValue")
+        rows = rec.get("data") or js.get("filtered", {}).get("data") or []
+        rows = [x for x in rows if "CE" in x and "PE" in x]
+        rows.sort(key=lambda x: float(x["strikePrice"]))
+        if not rows:
             continue
+        spot = spot if np.isfinite(spot or np.nan) else num(rows[0]["CE"], "underlyingValue")
+        K = np.array([float(x["strikePrice"]) for x in rows])
+        g = lambda side, *f: np.array([num(x[side], *f) for x in rows])
+        keep = (K > 0.6 * spot) & (K < 1.4 * spot)
+        arr = [a[keep] for a in (K, g("CE", "buyPrice1", "bidprice", "bidPrice"), g("CE", "sellPrice1", "askPrice", "askprice"),
+                                 g("PE", "buyPrice1", "bidprice", "bidPrice"), g("PE", "sellPrice1", "askPrice", "askprice"),
+                                 g("CE", "lastPrice"), g("PE", "lastPrice"))]
+        try:
+            out.append((lab, T, *smile_from_chain(*arr[:5], T, arr[5], arr[6])))
+        except ValueError as e:
+            print("skip", lab, e)
+        time.sleep(0.7)
+    if spot is None or not np.isfinite(spot):
+        raise RuntimeError("no underlying value in NSE response")
     names = {"NIFTY": "NIFTY 50 index options", "BANKNIFTY": "NIFTY Bank index options"}
     return {"symbol": symbol, "name": names.get(symbol, symbol), "source": "NSE website option chain (delayed, unofficial)",
             "spot": spot, "currency": "INR"}, out
@@ -137,7 +175,7 @@ def fetch_nse(symbol):
 def run(symbol):
     meta, slices = fetch_spx() if symbol == "SPX" else fetch_nse(symbol)
     quotes, forwards = [], {}
-    for lab, T, F, D, q in slices:
+    for lab, T, F, D, q, qtype in slices:
         quotes += q
         forwards[T] = F
     if len({q["T"] for q in quotes}) < 2:
@@ -147,7 +185,7 @@ def run(symbol):
     sg = default()
     p = fit["params"]
     mats = []
-    for lab, T, F, D, q in slices:
+    for lab, T, F, D, q, qtype in slices:
         key = f"{T:g}"
         if key not in p["xi"]:
             continue
@@ -167,6 +205,7 @@ def run(symbol):
             "params": p, "stderr": fit["stderr"], "H_interval95": fit["H_interval95"],
             "rmse_vol_pts": fit["rmse_vol_pts"], "n_quotes_used": fit["n_quotes_used"], "warnings": fit["warnings"],
             "fit_ms": round(fit["fit_ms"]), "maturities": mats,
+            "quote_type": sorted({sl[5] for sl in slices})[0] if slices else None,
             "note": "Delayed, unofficial data for demonstration only. Not investment advice."}
 
 
