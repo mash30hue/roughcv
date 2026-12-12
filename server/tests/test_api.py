@@ -71,9 +71,10 @@ def test_usage_metering_quota_and_revoke():
     assert client.get("/v1/usage", headers=H(k)).status_code == 401
 
 
-def test_root_redirects_to_docs():
-    r = client.get("/", follow_redirects=False)
-    assert r.status_code in (302, 307) and r.headers["location"] == "/playground"
+def test_home_page_and_seo():
+    r = client.get("/")
+    assert r.status_code == 200 and "Maheep Sharma" in r.text and "application/ld+json" in r.text
+    assert "Sitemap:" in client.get("/robots.txt").text and "<urlset" in client.get("/sitemap.xml").text
     assert "roughcv playground" in client.get("/playground").text
 
 

@@ -1,0 +1,22 @@
+# Publishes roughcv to PyPI when a GitHub release is published.
+# Uses PyPI "trusted publishing": no password or token is stored anywhere.
+name: Publish to PyPI
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+jobs:
+  test-build-publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r server/requirements.txt httpx pytest build
+      - run: python -m pytest -q tests server/tests roughcv_client/tests
+      - run: python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1

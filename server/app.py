@@ -6,6 +6,7 @@ key's monthly quota before the simulation runs.
 """
 from __future__ import annotations
 
+import os
 import time
 from typing import Literal
 
@@ -237,10 +238,32 @@ def playground():
     return HTMLResponse(_PLAYGROUND.read_text(encoding="utf-8"))
 
 
+_HOME = _PLAYGROUND.with_name("index.html")
+SITE_URL = os.environ.get("ROUGHCV_SITE_URL", "https://roughcv.onrender.com").rstrip("/")
+
+
 @app.get("/", include_in_schema=False)
 def root():
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse("/playground")
+    from fastapi.responses import HTMLResponse
+    html = _HOME.read_text(encoding="utf-8")
+    token = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
+    if token and all(c.isalnum() or c in "-_" for c in token):
+        html = html.replace("<!--GSC_VERIFICATION-->", f'<meta name="google-site-verification" content="{token}">')
+    return HTMLResponse(html)
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots():
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse(f"User-agent: *\nAllow: /\nDisallow: /v1/\nSitemap: {SITE_URL}/sitemap.xml\n")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap():
+    from fastapi.responses import Response
+    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/playground", "/docs"))
+    return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
+                    media_type="application/xml")
 
 
 @app.get("/health")

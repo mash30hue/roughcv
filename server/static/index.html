@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>roughcv by Maheep Sharma: Monte Carlo pricing with provable variance reduction</title>
+<meta name="description" content="roughcv is an open-source library and API by Maheep Sharma, independent quantitative researcher: signature, spectral and neural control variates for rough volatility, Heston, American options and Hawkes order flow.">
+<meta name="author" content="Maheep Sharma">
+<meta name="keywords" content="Maheep Sharma, roughcv, rough volatility, control variates, signature methods, Monte Carlo, variance reduction, Heston, American options, Hawkes process, quantitative finance">
+<link rel="canonical" href="https://roughcv.onrender.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="roughcv by Maheep Sharma">
+<meta property="og:description" content="Monte Carlo pricing with provable variance reduction: rough volatility, Heston, American options, Hawkes order flow.">
+<meta property="og:url" content="https://roughcv.onrender.com/">
+<meta name="twitter:card" content="summary">
+<!--GSC_VERIFICATION-->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {"@type": "Person", "@id": "https://roughcv.onrender.com/#maheep", "name": "Maheep Sharma",
+     "jobTitle": "Independent quantitative researcher", "url": "https://roughcv.onrender.com/#about",
+     "sameAs": ["https://github.com/mash30hue"],
+     "knowsAbout": ["Rough volatility", "Monte Carlo methods", "Control variates", "Signature methods", "Hawkes processes", "Option pricing"]},
+    {"@type": "SoftwareApplication", "name": "roughcv", "applicationCategory": "FinanceApplication", "operatingSystem": "Any",
+     "url": "https://roughcv.onrender.com/", "codeRepository": "https://github.com/mash30hue/roughcv", "license": "https://www.apache.org/licenses/LICENSE-2.0",
+     "author": {"@id": "https://roughcv.onrender.com/#maheep"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
+  ]
+}
+</script>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e6e8ee; --muted:#9aa3b2; --accent:#6ea8fe; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  a { color:var(--accent); }
+  nav { display:flex; gap:20px; padding:16px 28px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  nav b { margin-right:auto; }
+  nav a { text-decoration:none; }
+  main { max-width:920px; margin:0 auto; padding:24px 28px 60px; }
+  h1 { font-size:34px; line-height:1.2; margin:28px 0 8px; }
+  .lead { color:var(--muted); font-size:18px; margin:0 0 22px; }
+  .cta a { display:inline-block; padding:10px 16px; border-radius:8px; margin:0 10px 10px 0; text-decoration:none; font-weight:600; }
+  .cta .primary { background:var(--accent); color:#0b1020; } .cta .ghost { border:1px solid var(--line); }
+  h2 { margin-top:42px; font-size:22px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; }
+  code, pre { font-family:ui-monospace, Menlo, monospace; font-size:14px; }
+  pre { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; overflow:auto; }
+  footer { color:var(--muted); font-size:14px; border-top:1px solid var(--line); padding:20px 28px; text-align:center; }
+</style>
+</head>
+<body>
+<nav><b>roughcv</b><a href="/playground">Playground</a><a href="/docs">API</a><a href="https://github.com/mash30hue/roughcv">GitHub</a><a href="#about">About</a></nav>
+<main>
+  <h1>Monte Carlo pricing with provable variance reduction</h1>
+  <p class="lead">roughcv prices options and simulates stochastic systems with 10x to 1,000x fewer paths, while keeping every estimate unbiased and every error bar honest. Open source, with a hosted API and a browser playground. Built by <a href="#about">Maheep Sharma</a>.</p>
+  <p class="cta"><a class="primary" href="/playground">Try the playground</a><a class="ghost" href="https://github.com/mash30hue/roughcv">View on GitHub</a><a class="ghost" href="/docs">API reference</a></p>
+
+  <h2>What it does</h2>
+  <table>
+    <tr><th>Model</th><th>What it prices</th><th>Typical gain</th></tr>
+    <tr><td>Rough Bergomi</td><td>European options under rough volatility (signature, hedge and adapted Volterra control variates)</td><td>3x to 14x on calls, thousands of times on log payoffs</td></tr>
+    <tr><td>Heston</td><td>European options with exact-moment spectral control variates and Esscher importance sampling</td><td>28x at the money, up to 1,200x far out of the money</td></tr>
+    <tr><td>American options</td><td>Longstaff-Schwartz with stopped neural control variates, plus an Andersen-Broadie upper bound: a guaranteed price range</td><td>15x to 56x</td></tr>
+    <tr><td>Hawkes order flow</td><td>Order-book imbalance and trade-count statistics with exact martingale features</td><td>20x to 2,400x</td></tr>
+    <tr><td>Physics</td><td>Any SDE or fractional Brownian motion</td><td>depends on the system</td></tr>
+  </table>
+
+  <h2>Quick start</h2>
+<pre>pip install git+https://github.com/mash30hue/roughcv
+
+from roughcv import RoughBergomi, price
+r = price(RoughBergomi(H=0.1), payoff="call", features="adapted+hedge", level=3)
+print(r.price, r.ci95, f"{r.speedup:.0f}x fewer paths")</pre>
+
+  <h2 id="about">About the author</h2>
+  <div class="card">
+    <p><b>Maheep Sharma</b> is an independent quantitative researcher working on Monte Carlo methods for rough volatility and market microstructure. roughcv collects the methods from these research papers in one library:</p>
+    <ul>
+      <li><i>Signature Control Variates under Rough Volatility: Sharp Rates, a Roughness Penalty, and How to Remove It</i></li>
+      <li><i>Neural Spectral Dimension</i> and neural spectral control variates for American options under rough volatility</li>
+      <li>Spectral variance reduction under Heston (importance sampling and Stein spectral control variates)</li>
+      <li>Hawkes processes for limit-order-book dynamics</li>
+    </ul>
+    <p>Code and updates: <a href="https://github.com/mash30hue">github.com/mash30hue</a>.</p>
+  </div>
+</main>
+<footer>roughcv © 2026 Maheep Sharma · Apache-2.0 · <a href="https://github.com/mash30hue/roughcv">Source</a></footer>
+</body>
+</html>
