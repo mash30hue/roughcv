@@ -96,9 +96,13 @@ def fetch_spx():
     now = dt.datetime.now(dt.timezone.utc)
     exps = [(e, dt.datetime.strptime(e, "%Y-%m-%d").replace(hour=21, tzinfo=dt.timezone.utc)) for e in tk.options]
     spot = float(tk.history(period="5d")["Close"].iloc[-1])
-    out = []
+    out, last_trade = [], None
     for lab, T in pick_expiries(exps, now):
         ch = tk.option_chain(lab)
+        try:
+            last_trade = max(last_trade or ch.calls["lastTradeDate"].max(), ch.calls["lastTradeDate"].max())
+        except Exception:
+            pass
         c = ch.calls.set_index("strike")[["bid", "ask", "lastPrice"]]
         p = ch.puts.set_index("strike")[["bid", "ask", "lastPrice"]]
         j = c.add_suffix("_c").join(p.add_suffix("_p"), how="inner").sort_index()
@@ -112,7 +116,8 @@ def fetch_spx():
                   "call last>0", int((cols[4] > 0).sum()), "put last>0", int((cols[5] > 0).sum()), "calls", len(c), "puts", len(p))
         time.sleep(0.5)
     return {"symbol": "SPX", "name": "S&P 500 index options", "source": "Yahoo Finance via yfinance (delayed, unofficial)",
-            "spot": spot, "currency": "USD"}, out
+            "spot": spot, "currency": "USD",
+            "data_time": last_trade.strftime("%Y-%m-%d %H:%M UTC") if last_trade is not None else None}, out
 
 
 def fetch_nse(symbol):
@@ -134,7 +139,7 @@ def fetch_nse(symbol):
     ist = dt.timezone(dt.timedelta(hours=5, minutes=30))
     now = dt.datetime.now(dt.timezone.utc)
     exps = [(e, dt.datetime.strptime(e, "%d-%b-%Y").replace(hour=15, minute=30, tzinfo=ist)) for e in info["expiryDates"]]
-    out, spot = [], None
+    out, spot, stamp = [], None, None
 
     def num(d, *names):
         for n in names:
@@ -149,6 +154,7 @@ def fetch_nse(symbol):
         js = get("/option-chain-v3", type="Indices", symbol=symbol, expiry=lab)
         rec = js.get("records", js)
         spot = spot or num(rec, "underlyingValue")
+        stamp = stamp or rec.get("timestamp") or js.get("timestamp")
         rows = rec.get("data") or js.get("filtered", {}).get("data") or []
         rows = [x for x in rows if "CE" in x and "PE" in x]
         rows.sort(key=lambda x: float(x["strikePrice"]))
@@ -170,7 +176,7 @@ def fetch_nse(symbol):
         raise RuntimeError("no underlying value in NSE response")
     names = {"NIFTY": "NIFTY 50 index options", "BANKNIFTY": "NIFTY Bank index options"}
     return {"symbol": symbol, "name": names.get(symbol, symbol), "source": "NSE website option chain (delayed, unofficial)",
-            "spot": spot, "currency": "INR"}, out
+            "spot": spot, "currency": "INR", "data_time": (stamp + " IST") if stamp else None}, out
 
 
 def run(symbol):

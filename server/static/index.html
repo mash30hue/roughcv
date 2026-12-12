@@ -441,7 +441,7 @@ renderChart(DEFAULT);
       tb.append(row("H", p.H.toFixed(3), d.H_interval95 ? "95%: " + d.H_interval95[0].toFixed(2) + " to " + d.H_interval95[1].toFixed(2) : ""),
                 row("eta", p.eta.toFixed(2), "± " + e.eta.toFixed(2)), row("rho", p.rho.toFixed(3), "± " + e.rho.toFixed(3)),
                 row("fit RMSE", d.rmse_vol_pts.toFixed(2) + " vol pts", d.n_quotes_used + " quotes"), row("fit time", d.fit_ms + " ms", ""));
-      meta.textContent = "As of " + d.as_of_utc + (d.quote_type ? " (" + d.quote_type + ")" : "") + " · spot " + d.spot.toLocaleString() + " " + d.currency + " · " + d.source + ". " + (d.warnings && d.warnings.length ? "Note: " + d.warnings.join("; ") + ". " : "") + d.note;
+      meta.textContent = (d.data_time ? "Market data " + d.data_time + ", fitted " + d.as_of_utc : "Fitted " + d.as_of_utc) + (d.quote_type ? " (" + d.quote_type + ")" : "") + " · spot " + d.spot.toLocaleString() + " " + d.currency + " · " + d.source + ". " + (d.warnings && d.warnings.length ? "Note: " + d.warnings.join("; ") + ". " : "") + d.note;
       const W = 680, H = 380, pad = {l: 52, r: 16, t: 16, b: 42}, pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
       let xs = [], ys = [];
       d.maturities.forEach(function (m) { xs = xs.concat(m.market.moneyness, m.model.moneyness); ys = ys.concat(m.market.iv); });
