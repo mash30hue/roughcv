@@ -105,3 +105,11 @@ def test_seed_keys_from_env(monkeypatch):
     assert keys.seed_from_env() == 1 and keys.lookup("rcv_bare456")["plan"] == "team"
     monkeypatch.setenv("ROUGHCV_SEED_KEYS", "rcv_x:me:gold")  # unknown plan -> team
     assert keys.seed_from_env() == 1 and keys.lookup("rcv_x")["plan"] == "team"
+
+
+def test_seed_key_by_hash(monkeypatch):
+    import hashlib
+    h = hashlib.sha256(b"rcv_hashedkey789").hexdigest()
+    monkeypatch.setenv("ROUGHCV_SEED_KEYS", f"sha256={h}:maheep:team")
+    assert keys.seed_from_env() == 1
+    assert keys.lookup("rcv_hashedkey789")["plan"] == "team"

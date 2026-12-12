@@ -63,9 +63,17 @@ def ensure_key(key: str, owner: str, plan: str) -> None:
         con.execute("INSERT OR IGNORE INTO keys VALUES (?, ?, ?, ?, 0)", (_hash(key), owner, plan, time.time()))
 
 
+def ensure_hash(key_hash: str, owner: str, plan: str) -> None:
+    """Register a key by its SHA-256 hex digest (the stored form), without knowing the key."""
+    if plan not in PLANS or len(key_hash) != 64 or any(c not in "0123456789abcdef" for c in key_hash):
+        raise ValueError("need a 64-character hex SHA-256 and a known plan")
+    with db() as con:
+        con.execute("INSERT OR IGNORE INTO keys VALUES (?, ?, ?, ?, 0)", (key_hash, owner, plan, time.time()))
+
+
 def seed_from_env(var: str = "ROUGHCV_SEED_KEYS") -> int:
     """ROUGHCV_SEED_KEYS = "key:owner:plan,key:owner:plan" (a bare "key" means owner "owner", plan
-    "team"). Used on hosts without a shell or a persistent disk (keys come back after every
+    "team"). In place of a key, "sha256=<hex digest of the key>" registers it by its hash. Used on hosts without a shell or a persistent disk (keys come back after every
     restart). Tolerates spaces, newlines and quotes pasted around the value. Returns the count."""
     raw = os.environ.get(var, "").replace("\n", ",").replace(";", ",")
     n = 0
@@ -77,9 +85,12 @@ def seed_from_env(var: str = "ROUGHCV_SEED_KEYS") -> int:
         key = parts[0]
         owner = parts[1] if len(parts) > 1 and parts[1] else "owner"
         plan = parts[2] if len(parts) > 2 and parts[2] in PLANS else "team"
-        if not key.startswith("rcv_"):
+        if key.startswith("sha256=") and len(key) == 71:  # a key's SHA-256, so the secret itself never
+            ensure_hash(key[7:].lower(), owner, plan)    # has to be typed into the host's dashboard
+        elif key.startswith("rcv_"):
+            ensure_key(key, owner, plan)
+        else:
             continue
-        ensure_key(key, owner, plan)
         n += 1
     return n
 
