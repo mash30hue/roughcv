@@ -12,11 +12,11 @@ Header `X-API-Key`. Body:
 |---|---|---|---|
 | `H` | float | 0.1 | Hurst exponent, 0.04 to 0.45 |
 | `eta` | float | 1.9 | Vol of vol, 0.5 to 3.0 |
-| `rho` | float | -0.9 | Spot-vol correlation, -0.95 to -0.1 |
+| `rho` | float | -0.9 | Spot-vol correlation, -0.95 to 0.5 (positive values: see Limitations) |
 | `xi` | float | 0.04 | Flat forward variance, 0.01 to 0.16 |
 | `S0` | float | 1.0 | Spot |
 | `r` | float | 0.0 | Continuously compounded rate |
-| `T` | float | 0.5 | Maturity in years, 0.1 to 2.0 |
+| `T` | float | 0.5 | Maturity in years, 1 week (0.0192) to 2.0 |
 | `strikes` | list[float] | [0.9, 1.0, 1.1] | Up to 50 strikes |
 | `payoff` | "call" or "put" | "call" | Option type |
 | `level` | 68, 95 or 99 | 95 | Confidence level of the bands |
@@ -63,13 +63,13 @@ where $\hat\sigma$ and $s_{\text{ens}}$ are the ensemble mean and standard devia
 
 On an independent test set of 384 parameter sets priced with 200,000 paths each:
 
-| | All | Deep OTM puts ($z<-1.5$) | OTM calls ($z>1.2$) | $T \in [0.1, 0.3]$ | $H < 0.1$ |
-|---|---|---|---|---|---|
-| Median abs. error (vol pts) | 0.015 | 0.026 | 0.012 | 0.014 | 0.017 |
-| 95th percentile (vol pts) | 0.084 | 0.112 | 0.091 | 0.076 | 0.085 |
-| 95% band coverage | 96.0% | 96.6% | 95.7% | 96.7% | 96.7% |
+| | All | Deep OTM puts ($z<-1.5$) | OTM calls ($z>1.2$) | $T<0.1$ | $T \in [0.1, 0.3]$ | $H < 0.1$ | $\rho>0$ |
+|---|---|---|---|---|---|---|---|
+| Median abs. error (vol pts) | 0.011 | 0.017 | 0.012 | 0.009 | 0.013 | 0.014 | 0.008 |
+| 95th percentile (vol pts) | 0.085 | 0.120 | 0.095 | 0.074 | 0.084 | 0.113 | 0.055 |
+| 95% band coverage | 93.9% | 93.2% | 94.8% | 94.8% | 93.5% | 93.9% | 97.9% |
 
-The 68% and 99% bands covered 68.3% and 99.6%. Median half-width of the 95% band: 0.073 vol points. The test labels' own Monte Carlo noise is about 0.016 vol points, so part of the measured error is label noise. The bands were calibrated on a separate set of 768 parameter sets, also priced with 200,000 paths.
+The 68% and 99% bands covered 67.8% and 99.3%. Median half-width of the 95% band: 0.074 vol points. The test labels' own Monte Carlo noise is about 0.013 vol points, so part of the measured error is label noise. The bands were calibrated on a separate set of 768 parameter sets, also priced with 200,000 paths.
 
 The bands describe the surrogate's error relative to roughcv's Monte Carlo engine, not model risk and not the time discretisation of that engine. For an independent number, call the Monte Carlo endpoint.
 
@@ -94,3 +94,18 @@ from roughcv.surrogate import default
 smile = default().price(H=0.1, eta=1.9, rho=-0.9, xi=0.04, T=0.5, strikes=[0.9, 1.0, 1.1])
 print(smile["iv"], smile["iv_low"], smile["iv_high"])
 ```
+
+### Positive correlation
+For rho > 0 the continuous-time rough Bergomi price process is a strict local martingale (Gassiat 2019), so
+"the" model price is ambiguous. The surrogate is trained on the discretised scheme used by roughcv's Monte
+Carlo engine, in which each step is an exact exponential martingale increment, and it prices that scheme.
+Treat fits with rho > 0 (typical for crypto and some commodities) as a smile parametrisation.
+
+## Instant rough Heston
+
+`POST /v1/instant/rough-heston` returns implied vols, prices and 95% error bars for rough Heston
+(H 0.05 to 0.45, lam 0.1 to 4, theta and V0 0.005 to 0.16, nu 0.05 to 1, rho -0.95 to 0.5, T 1 week to 2 years).
+It was trained on 16,384 parameter sets priced by the semi-closed-form characteristic function
+(El Euch and Rosenbaum; fractional Adams with a semi-implicit corrector, Lewis formula), using the exact
+time scaling lam, nu -> x T^(H+1/2), theta, V0 -> x T. On fresh parameter sets the median error was 0.014 vol points
+and 96.7% of true implied vols fell inside the 95% band.

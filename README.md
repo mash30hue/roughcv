@@ -37,7 +37,7 @@ Docker: `docker build -t roughcv . && docker run -p 8000:8000 -v roughcv-data:/d
 
 `POST /v1/instant/rough-bergomi` (and `roughcv.surrogate.default().price(...)`) returns rough Bergomi
 implied vols and prices from a neural surrogate trained on roughcv's own Monte Carlo, in well under a
-millisecond, with calibrated error bars: median error 0.015 vol points and 96% coverage of the 95% band
+millisecond, with calibrated error bars: median error 0.011 vol points and 94% coverage of the 95% band
 on 384 unseen parameter sets priced with 200,000 paths. Out-of-range inputs are refused, never
 extrapolated. Details: [docs/instant.md](docs/instant.md); training code in `surrogate/`.
 

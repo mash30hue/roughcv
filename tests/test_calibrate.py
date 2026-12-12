@@ -43,7 +43,7 @@ def test_recovers_parameters_from_model_smiles(as_price):
 
 def test_single_maturity_warns_and_excludes_bad_quotes():
     q = _quotes(mats=(0.5,))
-    q.append({"T": 0.05, "K": 100.0, "iv": 0.2})        # maturity too short
+    q.append({"T": 0.01, "K": 100.0, "iv": 0.2})        # maturity too short (< 1 week)
     q.append({"T": 0.5, "K": 400.0, "iv": 0.5})         # far out of the money
     r = calibrate(q, S0=100.0, r=0.02)
     assert any("one maturity" in w for w in r["warnings"])
