@@ -1,0 +1,18 @@
+# Render Blueprint: one free Docker web service built from this repository.
+# On Render: New > Blueprint > pick this repo. Then set the secret ROUGHCV_SEED_KEYS
+# ("rcv_<random>:owner:team" and optionally ",rcv_<random>:demo:free") in the service's Environment tab.
+services:
+  - type: web
+    name: roughcv
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: WORKERS
+        value: "1"            # free instances have 512 MB RAM
+      - key: ROUGHCV_DB
+        value: /tmp/roughcv_api.sqlite3
+      - key: ROUGHCV_SEED_KEYS
+        sync: false           # secret: entered in the Render dashboard, never committed
