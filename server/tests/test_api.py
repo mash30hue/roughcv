@@ -114,3 +114,28 @@ def test_seed_key_by_hash(monkeypatch):
     monkeypatch.setenv("ROUGHCV_SEED_KEYS", f"sha256={h}:maheep:team")
     assert keys.seed_from_env() == 1
     assert keys.lookup("rcv_hashedkey789")["plan"] == "team"
+
+
+def test_instant_rough_bergomi(key):
+    r = client.post("/v1/instant/rough-bergomi", headers=H(key), json={
+        "H": 0.1, "eta": 1.9, "rho": -0.9, "xi": 0.04, "T": 0.5, "strikes": [0.8, 0.9, 1.0, 1.1, 1.2]})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["model"].startswith("rbergomi-surrogate") and len(d["iv"]) == 5
+    for lo, m, hi, plo, p, phi in zip(d["iv_low"], d["iv"], d["iv_high"], d["price_low"], d["price"], d["price_high"]):
+        assert 0 < lo <= m <= hi < 1 and plo <= p <= phi
+    assert d["iv"][0] > d["iv"][2] > d["iv"][4] * 0.9      # negative skew
+    assert d["latency_ms"] < 100 and d["path_steps"] == 5_000
+
+
+def test_instant_put_call_parity_and_refusal(key):
+    body = {"H": 0.2, "eta": 1.5, "rho": -0.7, "xi": 0.05, "T": 1.0, "S0": 100.0, "r": 0.03, "strikes": [90.0, 110.0]}
+    c = client.post("/v1/instant/rough-bergomi", headers=H(key), json=body).json()
+    p = client.post("/v1/instant/rough-bergomi", headers=H(key), json={**body, "payoff": "put"}).json()
+    import math
+    for K, cv, pv in zip(body["strikes"], c["price"], p["price"]):
+        assert abs(cv - pv - (100.0 - K * math.exp(-0.03))) < 1e-8
+    bad = client.post("/v1/instant/rough-bergomi", headers=H(key), json={**body, "H": 0.49})
+    assert bad.status_code == 422 and "/v1/price/rough-bergomi" in bad.json()["detail"]
+    far = client.post("/v1/instant/rough-bergomi", headers=H(key), json={**body, "strikes": [400.0]})
+    assert far.status_code == 422

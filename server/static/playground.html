@@ -52,6 +52,8 @@
 </main>
 <script>
 const EP = {
+  "Instant rough Bergomi (AI model)": {path:"/v1/instant/rough-bergomi", desc:"Neural surrogate trained on roughcv Monte Carlo: a smile in milliseconds, with calibrated 95% error bars.",
+    body:{H:0.1, eta:1.9, rho:-0.9, xi:0.04, T:0.5, strikes:[0.8,0.9,1.0,1.1,1.2], payoff:"call", level:95}},
   "Rough Bergomi (European)": {path:"/v1/price/rough-bergomi", desc:"Rough volatility, signature / hedge / adapted control variates (Paper 05).",
     body:{H:0.1, payoff:"call", strike:1.0, features:"adapted+hedge", level:3, n_steps:32, n_fit:8000, n_test:8000}},
   "Heston (European)": {path:"/v1/price/heston", desc:"Spectral control variates, or importance sampling far out of the money; the server picks the better one.",
@@ -82,7 +84,9 @@ $("run").onclick = async () => {
     if (!r.ok) { $("status").innerHTML = `<span class="err">Error ${r.status}: ${typeof d.detail === "string" ? d.detail : "see response"}</span>`; return; }
     $("status").innerHTML = `<span class="ok">Done in ${((performance.now() - t0) / 1000).toFixed(2)} s</span>`;
     let c = "";
-    if ("price" in d) c += card("Price", fmt(d.price), "± " + fmt(d.stderr));
+    if (Array.isArray(d.iv)) d.strikes.forEach((k, i) => { c += card(`K = ${fmt(k)}`, (100 * d.iv[i]).toFixed(2) + "% vol", `price ${fmt(d.price[i])} (${fmt(d.price_low[i])} – ${fmt(d.price_high[i])})`); });
+    if ("latency_ms" in d) c += card("Model time", d.latency_ms + " ms", d.model);
+    if ("price" in d && !Array.isArray(d.price)) c += card("Price", fmt(d.price), "± " + fmt(d.stderr));
     if ("upper_bound" in d) c += card("95% price range", `${fmt(d.price_range95[0])} – ${fmt(d.price_range95[1])}`);
     if ("speedup" in d && d.speedup) c += card("Speed-up", fmt(d.speedup) + "×", "vs plain Monte Carlo");
     if ("method" in d) c += card("Method", d.method.replace("_", " "));

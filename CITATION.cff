@@ -6,7 +6,7 @@ authors:
   - family-names: Sharma
     given-names: Maheep
     orcid: "https://orcid.org/0009-0002-2174-2161"
-version: 1.0.0
+version: 1.1.0
 date-released: 2026-12-12
 license: Apache-2.0
 repository-code: "https://github.com/mash30hue/roughcv"

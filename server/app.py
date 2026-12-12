@@ -222,6 +222,42 @@ def estimate_hawkes_endpoint(req: HawkesRequest, info: dict = Depends(auth)):
     return result(r, cost, t0, branching_ratio=m.branching_ratio)
 
 
+class InstantRequest(BaseModel):
+    H: float = Field(0.1, description="Hurst parameter, 0.04 to 0.45")
+    eta: float = Field(1.9, description="vol of vol, 0.5 to 3")
+    rho: float = Field(-0.9, description="spot-vol correlation, -0.95 to -0.1")
+    xi: float = Field(0.04, description="flat forward variance, 0.01 to 0.16")
+    S0: float = Field(1.0, gt=0.0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    T: float = Field(0.5, description="maturity in years, 0.1 to 2")
+    strikes: list[float] = Field([0.9, 1.0, 1.1], min_length=1, max_length=50)
+    payoff: Literal["call", "put"] = "call"
+    level: Literal[68, 95, 99] = 95
+
+
+INSTANT_COST_PER_STRIKE = 1_000  # path-step units; ~1/1000 of a small Monte Carlo run
+
+
+@app.post("/v1/instant/rough-bergomi")
+def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
+    """Neural surrogate of the rough Bergomi Monte Carlo engine: implied vols and prices in
+    milliseconds, with split-conformal error bars. Out-of-range inputs get 422."""
+    from roughcv.surrogate import default
+    if any(k <= 0 for k in req.strikes):
+        raise HTTPException(422, "strikes must be positive")
+    cost = meter(info, len(req.strikes), INSTANT_COST_PER_STRIKE)
+    t0 = time.perf_counter()
+    try:
+        out = default().price(req.H, req.eta, req.rho, req.xi, req.T, req.strikes, S0=req.S0, r=req.r,
+                              kind=req.payoff, level=req.level)
+    except ValueError as e:
+        raise HTTPException(422, str(e) + " (/v1/price/rough-bergomi)")
+    keys.charge(info["key_hash"], cost)
+    res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
+    return {"model": "rbergomi-surrogate-v1", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
+            "path_steps": cost}
+
+
 @app.get("/v1/usage")
 def get_usage(info: dict = Depends(auth)):
     u = keys.usage(info["key_hash"])

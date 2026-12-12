@@ -33,6 +33,14 @@ and freezes them, so prices are unbiased and confidence intervals are honest.
 Then open http://127.0.0.1:8000 for the playground, or http://127.0.0.1:8000/docs for the API reference.
 Docker: `docker build -t roughcv . && docker run -p 8000:8000 -v roughcv-data:/data roughcv`.
 
+## Instant pricing (AI model)
+
+`POST /v1/instant/rough-bergomi` (and `roughcv.surrogate.default().price(...)`) returns rough Bergomi
+implied vols and prices from a neural surrogate trained on roughcv's own Monte Carlo, in well under a
+millisecond, with calibrated error bars: median error 0.015 vol points and 96% coverage of the 95% band
+on 384 unseen parameter sets priced with 200,000 paths. Out-of-range inputs are refused, never
+extrapolated. Details: [docs/instant.md](docs/instant.md); training code in `surrogate/`.
+
 ## Library
 
 ```python

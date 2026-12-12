@@ -22,5 +22,6 @@ nav:
   - Quickstart: index.md
   - Concepts: concepts.md
   - API reference: api.md
+  - Instant pricing (AI model): instant.md
   - Physics use cases: physics.md
   - Pricing plans: pricing.md

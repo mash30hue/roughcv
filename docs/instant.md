@@ -1,0 +1,96 @@
+# Instant pricing (neural surrogate)
+
+`POST /v1/instant/rough-bergomi` returns rough Bergomi implied vols and European option prices in well under a millisecond of model time (0.2 ms for a 20-strike smile on one CPU core; network latency dominates), with calibrated error bars. It evaluates a small neural-network ensemble with numpy only; no paths are simulated at request time.
+
+Use it for calibration loops, smile and surface plots, sensitivity sweeps and screening. Use the Monte Carlo endpoint [`/v1/price/rough-bergomi`](api.md) for exotic payoffs, parameters outside the range below, or final numbers.
+
+## Request
+
+Header `X-API-Key`. Body:
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `H` | float | 0.1 | Hurst exponent, 0.04 to 0.45 |
+| `eta` | float | 1.9 | Vol of vol, 0.5 to 3.0 |
+| `rho` | float | -0.9 | Spot-vol correlation, -0.95 to -0.1 |
+| `xi` | float | 0.04 | Flat forward variance, 0.01 to 0.16 |
+| `S0` | float | 1.0 | Spot |
+| `r` | float | 0.0 | Continuously compounded rate |
+| `T` | float | 0.5 | Maturity in years, 0.1 to 2.0 |
+| `strikes` | list[float] | [0.9, 1.0, 1.1] | Up to 50 strikes |
+| `payoff` | "call" or "put" | "call" | Option type |
+| `level` | 68, 95 or 99 | 95 | Confidence level of the bands |
+
+Strikes must also satisfy $\log(K/F)/\sqrt{\xi T} \in [-2.5, 2.0]$ with $F = S_0 e^{rT}$. Anything outside the range returns HTTP 422 with a message pointing to the Monte Carlo endpoint: the surrogate never extrapolates.
+
+## Response
+
+| Field | Description |
+|---|---|
+| `model` | Surrogate identifier, e.g. `rbergomi-surrogate-v1` |
+| `strikes` | Echo of the request |
+| `iv`, `iv_low`, `iv_high` | Implied vol (ensemble mean) and its band |
+| `price`, `price_low`, `price_high` | Discounted price and its band |
+| `level` | Confidence level used |
+| `latency_ms` | Server-side model time |
+| `path_steps` | Metering cost (1,000 per strike) |
+
+## Examples
+
+```bash
+curl -X POST https://roughcv.onrender.com/v1/instant/rough-bergomi \
+  -H "Content-Type: application/json" -H "X-API-Key: YOUR_KEY" \
+  -d '{"H": 0.1, "eta": 1.9, "rho": -0.9, "xi": 0.04, "T": 0.5, "strikes": [0.9, 1.0, 1.1]}'
+```
+
+```python
+import httpx
+
+r = httpx.post("https://roughcv.onrender.com/v1/instant/rough-bergomi",
+               headers={"X-API-Key": "YOUR_KEY"},
+               json={"H": 0.1, "eta": 1.9, "rho": -0.9, "xi": 0.04, "T": 0.5, "strikes": [0.9, 1.0, 1.1]})
+r.raise_for_status()
+smile = r.json()
+```
+
+## Error bars
+
+The bands are Mondrian split-conformal prediction intervals, calibrated on 768 parameter sets the networks never saw, each priced with 200,000 paths:
+
+$$\hat\sigma \pm q_{\text{level}}(\text{bin}) \,\big(s_{\text{ens}} + 0.0005\big),$$
+
+where $\hat\sigma$ and $s_{\text{ens}}$ are the ensemble mean and standard deviation, and the quantile $q$ is set separately in 6 bins (deep out-of-the-money puts, middle, out-of-the-money calls, each for $H < 0.12$ and $H \ge 0.12$), so coverage holds region by region, not only on average. Calibration counts parameter sets, not rows, because the rows of one Monte Carlo run are dependent. Prices are increasing in vol, so the vol band maps to the price band through the Black formula.
+
+On an independent test set of 384 parameter sets priced with 200,000 paths each:
+
+| | All | Deep OTM puts ($z<-1.5$) | OTM calls ($z>1.2$) | $T \in [0.1, 0.3]$ | $H < 0.1$ |
+|---|---|---|---|---|---|
+| Median abs. error (vol pts) | 0.015 | 0.026 | 0.012 | 0.014 | 0.017 |
+| 95th percentile (vol pts) | 0.084 | 0.112 | 0.091 | 0.076 | 0.085 |
+| 95% band coverage | 96.0% | 96.6% | 95.7% | 96.7% | 96.7% |
+
+The 68% and 99% bands covered 68.3% and 99.6%. Median half-width of the 95% band: 0.073 vol points. The test labels' own Monte Carlo noise is about 0.016 vol points, so part of the measured error is label noise. The bands were calibrated on a separate set of 768 parameter sets, also priced with 200,000 paths.
+
+The bands describe the surrogate's error relative to roughcv's Monte Carlo engine, not model risk and not the time discretisation of that engine. For an independent number, call the Monte Carlo endpoint.
+
+## How it was trained
+
+- **Inputs.** For rough Bergomi with flat $\xi$, rescaling time $t = uT$ shows that $\sigma_{BS}/\sqrt{\xi}$ depends only on $(H,\ \eta T^H,\ \rho,\ \xi T,\ z)$ with $z = \log(K/F)/\sqrt{\xi T}$. The networks learn $\log(\sigma_{BS}/\sqrt{\xi})$ on these 5 inputs.
+- **Labels.** 8,192 parameter sets (scrambled Sobol), each simulated with the roughcv engine (hybrid scheme, 256 steps over its own horizon, so every label has at least 64 steps) and 20,000 antithetic paths. Conditional Monte Carlo given the volatility driver turns each payoff into a Black price, and the exact martingale $E[S_1] = 1$ is used as a control variate. Each run gives up to 7 maturities and 13 random strikes per maturity.
+- **Model.** 5 independently initialised MLPs with SiLU activations, trained with Adam and cosine decay on squared error in log vol. The weights ship inside the Python package (`roughcv/data/rbergomi_surrogate.npz`, 174 kB) and are evaluated with numpy.
+- **Design review.** The design was cross-checked against an independent review by Gemini; the 5-input scaling, Mondrian bins, group-level calibration and the minimum step count came from that review.
+
+## Limitations
+
+- Rough Bergomi only, with flat forward variance.
+- European calls and puts only.
+- Accuracy is relative to the Monte Carlo engine, including its time discretisation, which is largest for small $H$.
+
+## In Python
+
+```python
+from roughcv.surrogate import default
+
+smile = default().price(H=0.1, eta=1.9, rho=-0.9, xi=0.04, T=0.5, strikes=[0.9, 1.0, 1.1])
+print(smile["iv"], smile["iv_low"], smile["iv_high"])
+```

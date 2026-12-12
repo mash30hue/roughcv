@@ -8,3 +8,4 @@ site/
 API_KEY.txt
 server.log
 server.pid
+surrogate/*.npz
