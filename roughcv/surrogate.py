@@ -32,20 +32,25 @@ Z_BINS = (-1.5, 1.2)       # Mondrian conformal bins in z (deep OTM put | middle
 H_BIN = 0.12               # ... crossed with small / larger H
 
 
-def scale_inputs(X: np.ndarray, box: np.ndarray, dtype=np.float32) -> np.ndarray:
-    """Raw rows (H, eta, rho, xi, T, z) -> 5 network inputs, roughly in [-1, 1]."""
+DEFAULT_SCALING = {"eta": LOG_ETA_T, "v": LOG_V0, "z": (-2.5, 2.0)}   # v1/v2 models
+
+
+def scale_inputs(X: np.ndarray, box: np.ndarray, dtype=np.float32, scaling=None) -> np.ndarray:
+    """Raw rows (H, eta, rho, xi, T, z) -> 5 network inputs, roughly in [-1, 1].
+    ``scaling`` holds the (lo, hi) ranges of log(eta T^H), log(xi T) and z (stored with each model)."""
+    sc = scaling or DEFAULT_SCALING
     X = np.asarray(X, dtype=np.float64)
     H, eta, rho, xi, T, z = X.T
     (hlo, hhi), (rlo, rhi) = box[0], box[2]
     u = lambda v, lo, hi: 2.0 * (v - lo) / (hi - lo) - 1.0
-    return np.column_stack([u(H, hlo, hhi), u(np.log(eta * T ** H), *LOG_ETA_T), u(rho, rlo, rhi),
-                            u(np.log(xi * T), *LOG_V0), (z + 0.25) / 2.25]).astype(dtype)
+    return np.column_stack([u(H, hlo, hhi), u(np.log(eta * T ** H), *sc["eta"]), u(rho, rlo, rhi),
+                            u(np.log(xi * T), *sc["v"]), u(z, *sc["z"])]).astype(dtype)
 
 
-def bins(X) -> np.ndarray:
+def bins(X, z_bins=Z_BINS) -> np.ndarray:
     """Mondrian bin index 0..5 for raw rows."""
     X = np.asarray(X)
-    return np.digitize(X[:, 5], Z_BINS) + 3 * (X[:, 0] >= H_BIN)
+    return np.digitize(X[:, 5], z_bins) + 3 * (X[:, 0] >= H_BIN)
 
 
 def _silu(x):
@@ -61,10 +66,14 @@ class Surrogate:
         M, L = int(d["members"]), int(d["n_layers"])
         self.layers = [[(d[f"W{e}_{l}"], d[f"b{e}_{l}"]) for l in range(L)] for e in range(M)]
         self.q = {lv: np.asarray(d[f"q{lv}"], dtype=float) for lv in (68, 95, 99)} if calibrated else {}
+        self.scaling = ({k: tuple(float(v) for v in d[f"scale_{k}"]) for k in ("eta", "v", "z")}
+                        if "scale_eta" in d.files else DEFAULT_SCALING)
+        self.z_bins = tuple(float(v) for v in d["z_bins"]) if "z_bins" in d.files else Z_BINS
+        self.version = str(d["version"]) if "version" in d.files else "v2"
 
     def predict_rows(self, X):
         """(mean iv, ensemble std) for raw rows (H, eta, rho, xi, T, z)."""
-        S = scale_inputs(X, self.box)
+        S = scale_inputs(X, self.box, scaling=self.scaling)
         outs = []
         for net in self.layers:
             h = S
@@ -84,19 +93,19 @@ class Surrogate:
         with the other five raw inputs held fixed."""
         X = np.asarray(X, dtype=np.float64)
         H, eta, rho, xi, T, z = X.T
-        S = scale_inputs(X, self.box, np.float64)
+        S = scale_inputs(X, self.box, np.float64, self.scaling)
         n = len(X)
         (hlo, hhi), (rlo, rhi) = self.box[0], self.box[2]
         c0, c2 = 2.0 / (hhi - hlo), 2.0 / (rhi - rlo)
-        c1 = 2.0 / (LOG_ETA_T[1] - LOG_ETA_T[0])
-        c3 = 2.0 / (LOG_V0[1] - LOG_V0[0])
+        c1 = 2.0 / (self.scaling["eta"][1] - self.scaling["eta"][0])
+        c3 = 2.0 / (self.scaling["v"][1] - self.scaling["v"][0])
         # J[i, a, b] = d scaled_a / d raw_b
         J = np.zeros((n, 5, 6))
         J[:, 0, 0] = c0
         J[:, 1, 0], J[:, 1, 1], J[:, 1, 4] = c1 * np.log(T), c1 / eta, c1 * H / T
         J[:, 2, 2] = c2
         J[:, 3, 3], J[:, 3, 4] = c3 / xi, c3 / T
-        J[:, 4, 5] = 1.0 / 2.25
+        J[:, 4, 5] = 2.0 / (self.scaling["z"][1] - self.scaling["z"][0])
         ivs, grads = [], []
         for net in self.layers:
             h, g = S, np.broadcast_to(np.eye(5), (n, 5, 5)).copy()   # g = d h / d scaled
@@ -169,7 +178,7 @@ class Surrogate:
 
     def half_width(self, X, s, level=95):
         """Conformal half-width in vol: q[bin] * (ensemble std + eps)."""
-        return self.q[level][bins(X)] * (s + self.eps)
+        return self.q[level][bins(X, self.z_bins)] * (s + self.eps)
 
     def check(self, H, eta, rho, xi, T, z):
         names = ("H", "eta", "rho", "xi")

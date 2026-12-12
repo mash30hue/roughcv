@@ -84,6 +84,7 @@ def main():
     ap.add_argument("--width", type=int, default=64)
     ap.add_argument("--depth", type=int, default=3)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--version", default="v2", help="v3: scaling ranges taken from the data and stored with the model")
     a = ap.parse_args()
     torch.set_num_threads(4)
     d = dict(np.load(a.data))
@@ -92,7 +93,16 @@ def main():
     ntr = int(round(0.85 * len(perm)))
     Xtr, ytr, setr = rows(d, perm[:ntr])
     Xca, yca, seca, gca = rows(d, perm[ntr:], groups=True)
-    Str, Sca = scale_inputs(Xtr, box), scale_inputs(Xca, box)
+    scaling = None
+    if a.version != "v2":
+        def rng_of(v):
+            lo, hi = float(v.min()), float(v.max())
+            pad = 0.02 * (hi - lo)
+            return (lo - pad, hi + pad)
+        scaling = {"eta": rng_of(np.log(Xtr[:, 1] * Xtr[:, 4] ** Xtr[:, 0])), "v": rng_of(np.log(Xtr[:, 3] * Xtr[:, 4])),
+                   "z": (float(d["z_range"][0]), float(d["z_range"][1]))}
+        print("scaling", scaling, flush=True)
+    Str, Sca = scale_inputs(Xtr, box, scaling=scaling), scale_inputs(Xca, box, scaling=scaling)
     # soft weighting only (Gemini's review: the 0.002 floor starved the wings)
     w = (1.0 / (1.0 + (setr / ytr / 0.02) ** 2)).astype(np.float32)
     ytr_s = np.log(ytr / np.sqrt(Xtr[:, 3])).astype(np.float32)
@@ -110,7 +120,11 @@ def main():
 
     out = {"box": box.astype(np.float32), "t_range": d["t_range"], "z_range": d["z_range"], "members": np.array(a.members),
            "n_layers": np.array(a.depth + 1), "eps": np.array(5e-4),
-           "n_paths": d["n_paths"], "n_steps": d["n_steps"]}
+           "n_paths": d["n_paths"], "n_steps": d["n_steps"], "version": np.array(a.version)}
+    if scaling:
+        for k, v in scaling.items():
+            out[f"scale_{k}"] = np.array(v)
+        out["z_bins"] = np.array([-1.5, 1.5])
     for e, net in enumerate(nets):
         lin = [m for m in net if isinstance(m, nn.Linear)]
         for l, m in enumerate(lin):
@@ -126,7 +140,7 @@ def main():
         tm = np.mean([np.sqrt(Xca[:1000, 3]) * torch.exp(n(Sca_t[:1000]).squeeze(-1)).numpy() for n in nets], axis=0)
     assert np.max(np.abs(tm - m[:1000])) < 1e-5, "numpy runtime does not match torch"
     sc = np.abs(yca - m) / (s + 5e-4)
-    b = bins(Xca)
+    b = bins(Xca, sg.z_bins)
     for lev in (0.68, 0.95, 0.99):
         qs = []
         for k in range(6):

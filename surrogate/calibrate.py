@@ -17,14 +17,15 @@ from roughcv.surrogate import DEFAULT, Surrogate, bins  # noqa: E402
 from surrogate.train import rows  # noqa: E402
 
 path = sys.argv[1] if len(sys.argv) > 1 else "surrogate/data_cal_hp.npz"
+MODEL = sys.argv[2] if len(sys.argv) > 2 else DEFAULT
 d = dict(np.load(path))
 X, y, se, g = rows(d, np.arange(len(d["theta"])), groups=True)
-keep = X[:, 4] >= 0.1
+sg = Surrogate(MODEL, calibrated=False)
+keep = (X[:, 4] >= sg.t_range[0]) & (X[:, 5] >= sg.z_range[0]) & (X[:, 5] <= sg.z_range[1])
 X, y, g = X[keep], y[keep], g[keep]
-sg = Surrogate(DEFAULT, calibrated=False)
 m, s = sg.predict_rows(X)
-sc, b = np.abs(y - m) / (s + sg.eps), bins(X)
-out = dict(np.load(DEFAULT))
+sc, b = np.abs(y - m) / (s + sg.eps), bins(X, sg.z_bins)
+out = dict(np.load(MODEL))
 for lev in (0.68, 0.95, 0.99):
     qs = []
     for k in range(6):
@@ -36,5 +37,5 @@ for lev in (0.68, 0.95, 0.99):
     out[f"q{int(lev * 100)}"] = np.array(qs)
     print(f"q{int(lev * 100)}", np.round(qs, 3), "groups per bin", [len(np.unique(g[b == k])) for k in range(6)])
 out["calibration"] = np.array(f"{len(d['theta'])} parameter sets, {int(d['n_paths'])} paths")
-np.savez_compressed(DEFAULT, **out)
-print("written", DEFAULT)
+np.savez_compressed(MODEL, **out)
+print("written", MODEL)

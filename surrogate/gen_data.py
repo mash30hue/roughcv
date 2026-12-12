@@ -28,13 +28,15 @@ from scipy.special import ndtr
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from roughcv.models import RoughBergomi  # noqa: E402
 
+V3 = os.environ.get("ROUGHCV_SURR_VERSION", "2") == "3"   # v3: rho up to +0.5, maturities from 1 week, wider strikes
 KAPPA = 0  # same scheme as the roughcv Monte Carlo engine; kappa=1 kept for experiments
 N_STEPS, T_MAX = 320, 2.0
 N_TOP = 256  # steps over each parameter vector's own horizon: every label has >= 64 steps                       # dt = 1/160
 MATURITIES = np.array([0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0])
 T_IDX = np.rint(MATURITIES / (T_MAX / N_STEPS)).astype(int)
-Z = np.linspace(-2.5, 2.0, 13)                  # k = z * sqrt(xi * T)
-BOX = {"H": (0.04, 0.45), "eta": (0.5, 3.0), "rho": (-0.95, -0.1), "xi": (0.01, 0.16)}
+Z = np.linspace(-3.0, 3.0, 15) if V3 else np.linspace(-2.5, 2.0, 13)   # k = z * sqrt(xi * T)
+BOX = {"H": (0.04, 0.45), "eta": (0.5, 3.0), "rho": (-0.95, 0.5) if V3 else (-0.95, -0.1), "xi": (0.01, 0.16)}
+T_LO = 1.0 / 52 if V3 else 0.1                  # shortest maturity
 
 
 def bs_call(F, K, s):
@@ -64,7 +66,7 @@ def random_grid(rng, T_top):
     N_TOP steps over [0, T_top] (so >= 64 steps each), and 13 log-moneyness
     points per maturity, uniform in z.  Training and calibration are off-grid,
     like the queries."""
-    lo = np.log(max(0.1, T_top / 4) / T_top * N_TOP)
+    lo = np.log(max(T_LO, T_top / 4) / T_top * N_TOP)
     ix = np.unique(np.clip(np.rint(np.exp(rng.uniform(lo, np.log(N_TOP), 40))), 1, N_TOP).astype(int))
     ix = np.sort(rng.choice(ix, size=min(7, len(ix)), replace=False))
     z = np.sort(rng.uniform(Z[0], Z[-1], (len(ix), len(Z))), axis=1)
@@ -133,12 +135,12 @@ def label(theta, n_paths=20_000, seed=0, grid="fixed"):
 
 
 def sample_thetas(n, seed):
-    """Scrambled Sobol in (H, eta, rho, xi, log T_top), T_top in [0.1, 2]."""
+    """Scrambled Sobol in (H, eta, rho, xi, log T_top), T_top in [T_LO, 2]."""
     from scipy.stats import qmc
     u = qmc.Sobol(5, scramble=True, seed=seed).random(n)
     lo = np.array([v[0] for v in BOX.values()]); hi = np.array([v[1] for v in BOX.values()])
     th = lo + (hi - lo) * u[:, :4]
-    return np.column_stack([th, np.exp(np.log(0.1) + u[:, 4] * np.log(20.0))])
+    return np.column_stack([th, np.exp(np.log(T_LO) + u[:, 4] * np.log(T_MAX / T_LO))])
 
 
 def _work(args):
@@ -162,6 +164,6 @@ if __name__ == "__main__":
             IV[i], SE[i], TT[i], ZZ[i] = iv, se, Ts, zz
             if c % 200 == 0:
                 print(f"{c}/{a.n}  {time.time() - t0:.0f}s", flush=True)
-    np.savez_compressed(a.out, theta=th, iv=IV, se=SE, T=TT, z=ZZ, t_range=np.array([MATURITIES[0], T_MAX]), z_range=np.array([Z[0], Z[-1]]),
+    np.savez_compressed(a.out, theta=th, iv=IV, se=SE, T=TT, z=ZZ, t_range=np.array([T_LO, T_MAX]), z_range=np.array([Z[0], Z[-1]]),
                         box=np.array(list(BOX.values())), n_paths=a.paths, n_steps=N_TOP)
     print("saved", a.out, f"{time.time() - t0:.0f}s")
