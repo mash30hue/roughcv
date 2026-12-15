@@ -208,3 +208,18 @@ def test_audit_and_edge_flag(key):
     assert len(d["iv_mc"]) == 3 and max(abs(x) for x in d["diff_vol_pts"]) < 0.5
     r = client.post("/v1/instant/rough-bergomi", json={"rho": -0.94, "strikes": [1.0]}, headers=H(key))
     assert "rho" in r.json().get("near_edge", [])
+
+
+def test_curve_calibration(key):
+    from roughcv.surrogate import default
+    sg = default()
+    quotes = []
+    for T, xi in [(0.25, 0.03), (0.5, 0.04), (1.0, 0.05)]:
+        K = [0.85, 0.9, 0.95, 1.0, 1.05, 1.1]
+        iv = sg.price(0.1, 1.5, -0.7, xi, T, K)["iv"]
+        quotes += [{"T": T, "K": k, "iv": float(v)} for k, v in zip(K, iv)]
+    r = client.post("/v1/calibrate/rough-bergomi/curve", json={"quotes": quotes}, headers=H(key))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert len(d["forward_variance_curve"]["xi"]) == 3 and "model_free_curve" in d
+    assert abs(d["params"]["H"] - 0.1) < 0.05

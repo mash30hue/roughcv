@@ -53,6 +53,10 @@ fits it every hour to world index, commodity and crypto option smiles (`live/`).
 - Calibration Jacobians: every fit reports how much each quote moves each parameter, and which quotes set H.
 - Rough Heston calibration (`/v1/calibrate/rough-heston`) with the instant rough Heston model.
 
+## Exact forward-variance curves
+
+`POST /v1/calibrate/rough-bergomi/curve` fits rough Bergomi with a full term structure xi0(t), made exact by a Monte Carlo correction, and returns the model-free curve from variance swaps. On a synthetic surface it removed a +0.02 bias in H. See docs/calibration.md.
+
 ## Heston and SABR
 
 Exact Heston pricing (matches QuantLib to 1e-10) and SABR (Hagan 2002), with calibration endpoints for both:

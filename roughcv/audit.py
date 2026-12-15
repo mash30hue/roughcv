@@ -36,8 +36,10 @@ def _total_vol(price, k):
 
 
 def mc_smile(H, eta, rho, xi, T, moneyness, n_paths=20_000, n_steps=256, seed=0):
-    """Implied vols (and standard errors) at forward moneyness K/F by conditional Monte Carlo."""
-    m = RoughBergomi(H=H, eta=eta, rho=rho, xi=xi, T=T, n_steps=n_steps)
+    """Implied vols (and standard errors) at forward moneyness K/F by conditional Monte Carlo.
+
+    xi is a number (flat forward variance) or a function t -> xi0(t) (forward-variance curve)."""
+    m = RoughBergomi(H=H, eta=eta, rho=rho, xi=float(xi(0.0)) if callable(xi) else xi, T=T, n_steps=n_steps)
     rng = np.random.default_rng(seed)
     half = n_paths // 2
     n, dt = n_steps, T / n_steps
@@ -49,7 +51,12 @@ def mc_smile(H, eta, rho, xi, T, moneyness, n_paths=20_000, n_steps=256, seed=0)
     for i in range(n):                                   # Y_i = sum_j w_{i-j} dW_j, as in training
         Y[:, i] = dW[:, : i + 1] @ w[: i + 1][::-1]
     varY = (w ** 2).cumsum() * dt
-    V = np.concatenate([np.full((n_paths, 1), xi), xi * np.exp(eta * Y - 0.5 * eta ** 2 * varY)], axis=1)[:, :-1]
+    if callable(xi):                                     # forward-variance curve xi0(t), exact in this scheme
+        xg = np.array([float(xi(i * dt)) for i in range(n)])
+    else:
+        xg = np.full(n, float(xi))
+    V = np.concatenate([np.full((n_paths, 1), xg[0]),
+                        xg[1:] * np.exp(eta * Y[:, :-1] - 0.5 * eta ** 2 * varY[:-1])], axis=1)
     A = (np.sqrt(V) * dW).sum(1)
     Q = (V * dt).sum(1)
     S1 = np.exp(rho * A - 0.5 * rho ** 2 * Q)
@@ -66,6 +73,11 @@ def mc_smile(H, eta, rho, xi, T, moneyness, n_paths=20_000, n_steps=256, seed=0)
     tv = _total_vol(p, k)
     vega = np.exp(-0.5 * ((-k / tv) + 0.5 * tv) ** 2) / math.sqrt(2 * math.pi)
     return tv / math.sqrt(T), sp / np.maximum(vega, 1e-300) / math.sqrt(T)
+
+
+def mc_smile_curve(H, eta, rho, xi_fn, T, moneyness, n_paths=20_000, n_steps=256, seed=0):
+    """mc_smile with a forward-variance curve xi_fn(t); V_t = xi0(t) exp(eta Y_t - eta^2 Var Y_t / 2)."""
+    return mc_smile(H, eta, rho, xi_fn, T, moneyness, n_paths=n_paths, n_steps=n_steps, seed=seed)
 
 
 def audit(sg, H, eta, rho, xi, T, strikes, S0=1.0, r=0.0, n_paths=20_000):
