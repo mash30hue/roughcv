@@ -158,7 +158,9 @@ def fetch_deribit(cur):
         by_exp.setdefault(e, []).append((float(k), cp, x))
     exps = [(e, dt.datetime.strptime(e, "%d%b%y").replace(hour=8, tzinfo=dt.timezone.utc)) for e in by_exp]
     out, spot, stamp = [], None, 0
-    for lab, T in pick_expiries(exps, now, targets=(0.1, 0.2, 0.35, 0.5, 0.75)):
+    # Crypto variance is ~4x equity variance: keeping maturities <= 0.5y lets the exact clock change scale by up to 4,
+    # so the model reaches ~80% vols (with 0.75y the scale capped at 2.6 and xi sat on the edge of its range).
+    for lab, T in pick_expiries(exps, now, targets=(0.05, 0.1, 0.2, 0.35, 0.5)):
         xs = by_exp[lab]
         F = float(np.median([x["underlying_price"] for _, _, x in xs if x.get("underlying_price")]))
         quotes = []
