@@ -1,7 +1,7 @@
 # Greeks and calibration (AI model)
 
 Both features run on the instant rough Bergomi model, so they take milliseconds rather than
-minutes. They inherit its range (H 0.04 to 0.45, rho -0.95 to 0.5, maturities 1 week to 2 years);
+minutes. They inherit its range (H 0.02 to 0.45, rho -0.95 to 0.5, maturities 1 week to 2 years);
 anything outside is refused or excluded, never extrapolated.
 
 ## Greeks

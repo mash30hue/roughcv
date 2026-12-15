@@ -10,10 +10,10 @@ Header `X-API-Key`. Body:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `H` | float | 0.1 | Hurst exponent, 0.04 to 0.45 |
-| `eta` | float | 1.9 | Vol of vol, 0.5 to 3.0 |
+| `H` | float | 0.1 | Hurst exponent, 0.02 to 0.45 |
+| `eta` | float | 1.9 | Vol of vol, 0.5 to 4.0 |
 | `rho` | float | -0.9 | Spot-vol correlation, -0.95 to 0.5 (positive values: see Limitations) |
-| `xi` | float | 0.04 | Flat forward variance, 0.01 to 0.16 |
+| `xi` | float | 0.04 | Flat forward variance, 0.01 to 0.36 |
 | `S0` | float | 1.0 | Spot |
 | `r` | float | 0.0 | Continuously compounded rate |
 | `T` | float | 0.5 | Maturity in years, 1 week (0.0192) to 2.0 |
@@ -61,15 +61,15 @@ $$\hat\sigma \pm q_{\text{level}}(\text{bin}) \,\big(s_{\text{ens}} + 0.0005\big
 
 where $\hat\sigma$ and $s_{\text{ens}}$ are the ensemble mean and standard deviation, and the quantile $q$ is set separately in 6 bins (deep out-of-the-money puts, middle, out-of-the-money calls, each for $H < 0.12$ and $H \ge 0.12$), so coverage holds region by region, not only on average. Calibration counts parameter sets, not rows, because the rows of one Monte Carlo run are dependent. Prices are increasing in vol, so the vol band maps to the price band through the Black formula.
 
-On an independent test set of 384 parameter sets priced with 200,000 paths each:
+On an independent test set of 384 parameter sets priced with 200,000 paths each (model v4: H 0.02 to 0.45, eta 0.5 to 4, rho -0.95 to 0.5, xi 0.01 to 0.36, T 1 week to 2 years):
 
 | | All | Deep OTM puts ($z<-1.5$) | OTM calls ($z>1.2$) | $T<0.1$ | $T \in [0.1, 0.3]$ | $H < 0.1$ | $\rho>0$ |
 |---|---|---|---|---|---|---|---|
-| Median abs. error (vol pts) | 0.011 | 0.017 | 0.012 | 0.009 | 0.013 | 0.014 | 0.008 |
-| 95th percentile (vol pts) | 0.085 | 0.120 | 0.095 | 0.074 | 0.084 | 0.113 | 0.055 |
-| 95% band coverage | 93.9% | 93.2% | 94.8% | 94.8% | 93.5% | 93.9% | 97.9% |
+| Median abs. error (vol pts) | 0.019 | 0.029 | 0.022 | 0.016 | 0.022 | 0.024 | 0.014 |
+| 95th percentile (vol pts) | 0.151 | 0.190 | 0.203 | 0.127 | 0.156 | 0.190 | 0.112 |
+| 95% band coverage | 95.0% | 94.3% | 95.4% | 96.5% | 94.1% | 95.3% | 98.2% |
 
-The 68% and 99% bands covered 67.8% and 99.3%. Median half-width of the 95% band: 0.074 vol points. The test labels' own Monte Carlo noise is about 0.013 vol points, so part of the measured error is label noise. The bands were calibrated on a separate set of 768 parameter sets, also priced with 200,000 paths.
+The 68% and 99% bands covered 67.2% and 99.4%. Median half-width of the 95% band: 0.133 vol points. The test labels' own Monte Carlo noise is about 0.023 vol points (higher variance and vol of vol make the labels noisier), so the measured error is at the noise floor. On the previous model's narrower test set (v3 range) v4 scores median 0.012 / p95 0.079 vol pts against v3's 0.011 / 0.085, so widening the range cost nothing there. The bands were calibrated on a separate set of 768 parameter sets, also priced with 200,000 paths.
 
 The bands describe the surrogate's error relative to roughcv's Monte Carlo engine, not model risk and not the time discretisation of that engine. For an independent number, call the Monte Carlo endpoint.
 

@@ -132,8 +132,8 @@ pre{margin:0;padding:12px 14px;background:var(--bg);border:1px solid var(--borde
 // Drafted by Gemini from a spec, reviewed and fixed by Claude.
 const ENDPOINTS = [
   {name: "Instant rough Bergomi (AI model)", method: "POST", path: "/v1/instant/rough-bergomi", demoPath: "/v1/demo/instant-smile", needsKey: false, fields: [
-    ["H", "H", "num", 0.1, 0.04, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 3, 0.05], ["rho", "rho", "num", -0.9, -0.95, 0.5, 0.01],
-    ["xi", "xi", "num", 0.04, 0.01, 0.16, 0.005], ["T", "T", "num", 0.5, 0.02, 2, 0.01], ["S0", "S0", "num", 1], ["r", "r", "num", 0, -0.1, 0.5],
+    ["H", "H", "num", 0.1, 0.02, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 4, 0.05], ["rho", "rho", "num", -0.9, -0.95, 0.5, 0.01],
+    ["xi", "xi", "num", 0.04, 0.01, 0.36, 0.005], ["T", "T", "num", 0.5, 0.02, 2, 0.01], ["S0", "S0", "num", 1], ["r", "r", "num", 0, -0.1, 0.5],
     ["strikes", "strikes", "list", "0.8,0.85,0.9,0.95,1,1.05,1.1,1.15,1.2"], ["payoff", "payoff", "select", "call", ["call", "put"]], ["level", "level", "select_num", 95, [95, 68, 99]]]},
   {name: "Instant rough Heston (AI model)", method: "POST", path: "/v1/instant/rough-heston", needsKey: true, fields: [
     ["H", "H", "num", 0.1, 0.05, 0.45, 0.01], ["lam", "lambda", "num", 0.3, 0.1, 4, 0.05], ["theta", "theta", "num", 0.02, 0.005, 0.16, 0.005],
@@ -165,8 +165,8 @@ const ENDPOINTS = [
     ["mu", "mu", "list", "1,1"], ["alpha", "alpha", "matrix", "[[0.6,0.3],[0.3,0.6]]"], ["beta", "beta", "matrix", "[[2.5,2.5],[2.5,2.5]]"], ["T", "T", "num", 10],
     ["functional", "functional", "select", "imbalance_squared", ["imbalance_squared", "imbalance_call", "count"]], ["n_fit", "n_fit", "int", 2000], ["n_test", "n_test", "int", 2000]]},
   {name: "Greeks (AI model)", method: "POST", path: "/v1/instant/rough-bergomi/greeks", needsKey: true, fields: [
-    ["H", "H", "num", 0.1, 0.04, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 3, 0.05], ["rho", "rho", "num", -0.9, -0.95, 0.5, 0.01],
-    ["xi", "xi", "num", 0.04, 0.01, 0.16, 0.005], ["T", "T", "num", 0.5, 0.02, 2, 0.01], ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5],
+    ["H", "H", "num", 0.1, 0.02, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 4, 0.05], ["rho", "rho", "num", -0.9, -0.95, 0.5, 0.01],
+    ["xi", "xi", "num", 0.04, 0.01, 0.36, 0.005], ["T", "T", "num", 0.5, 0.02, 2, 0.01], ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5],
     ["strikes", "strikes", "list", "85,90,95,100,105,110"], ["payoff", "payoff", "select", "put", ["put", "call"]]]},
   {name: "Calibrate to quotes (AI model)", method: "POST", path: "/v1/calibrate/rough-bergomi", needsKey: true, fields: [
     ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
@@ -182,8 +182,8 @@ const ENDPOINTS = [
     ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
     ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5]]},
   {name: "Audit AI vs exact Monte Carlo", method: "POST", path: "/v1/audit/rough-bergomi", needsKey: true, fields: [
-    ["H", "H", "num", 0.1, 0.04, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 3, 0.05], ["rho", "rho", "num", -0.9, -0.95, 0.5, 0.01],
-    ["xi", "xi", "num", 0.04, 0.01, 0.16, 0.005], ["T", "T", "num", 0.5, 0.02, 2, 0.01], ["S0", "S0", "num", 1], ["r", "r", "num", 0, -0.1, 0.5],
+    ["H", "H", "num", 0.1, 0.02, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 4, 0.05], ["rho", "rho", "num", -0.9, -0.95, 0.5, 0.01],
+    ["xi", "xi", "num", 0.04, 0.01, 0.36, 0.005], ["T", "T", "num", 0.5, 0.02, 2, 0.01], ["S0", "S0", "num", 1], ["r", "r", "num", 0, -0.1, 0.5],
     ["strikes", "strikes", "list", "0.85,0.9,0.95,1,1.05,1.1,1.15"]]},
   {name: "Calibrate forward-variance curve", method: "POST", path: "/v1/calibrate/rough-bergomi/curve", needsKey: true, fields: [
     ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 95, iv: 0.2120}, {T: 0.5, K: 100, iv: 0.1960}, {T: 0.5, K: 105, iv: 0.1810}, {T: 0.5, K: 115, iv: 0.1560}])],

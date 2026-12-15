@@ -224,10 +224,10 @@ def estimate_hawkes_endpoint(req: HawkesRequest, info: dict = Depends(auth)):
 
 
 class InstantRequest(BaseModel):
-    H: float = Field(0.1, description="Hurst parameter, 0.04 to 0.45")
-    eta: float = Field(1.9, description="vol of vol, 0.5 to 3")
+    H: float = Field(0.1, description="Hurst parameter, 0.02 to 0.45")
+    eta: float = Field(1.9, description="vol of vol, 0.5 to 4")
     rho: float = Field(-0.9, description="spot-vol correlation, -0.95 to 0.5")
-    xi: float = Field(0.04, description="flat forward variance, 0.01 to 0.16")
+    xi: float = Field(0.04, description="flat forward variance, 0.01 to 0.36")
     S0: float = Field(1.0, gt=0.0)
     r: float = Field(0.0, ge=-0.1, le=0.5)
     T: float = Field(0.5, description="maturity in years, 1 week (0.02) to 2")
@@ -275,7 +275,7 @@ def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
     if edge:
         res["near_edge"] = edge
         res["advice"] = "close to the edge of the trained range: confirm with POST /v1/audit/rough-bergomi"
-    return {"model": "rbergomi-surrogate-v3", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
+    return {"model": "rbergomi-surrogate-v4", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
             "path_steps": cost}
 
 
@@ -329,7 +329,7 @@ def instant_rough_bergomi_greeks(req: InstantRequest, info: dict = Depends(auth)
         raise HTTPException(422, str(e) + " (/v1/price/rough-bergomi)")
     keys.charge(info["key_hash"], cost)
     res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
-    return {"model": "rbergomi-surrogate-v3", "payoff": req.payoff, **res,
+    return {"model": "rbergomi-surrogate-v4", "payoff": req.payoff, **res,
             "latency_ms": round(1000 * (time.perf_counter() - t0), 2), "path_steps": cost}
 
 
@@ -610,7 +610,7 @@ def demo_instant_smile(req: DemoRequest, request: Request):
     except ValueError as e:
         raise HTTPException(422, str(e))
     res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
-    return {"model": "rbergomi-surrogate-v3", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2)}
+    return {"model": "rbergomi-surrogate-v4", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2)}
 
 
 @app.get("/v1/usage")

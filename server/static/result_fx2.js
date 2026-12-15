@@ -3,8 +3,8 @@
    Appends panels to the host after result_fx.js has rendered. */
 (function () {
 "use strict";
-// Trained range of the instant rough Bergomi model (v3). Update when a wider model ships.
-const TRAINED = { H: [0.04, 0.45], eta: [0.5, 3], rho: [-0.95, 0.5], xi: [0.01, 0.16], T: [0.02, 2] };
+// Trained range of the instant rough Bergomi model (v4).
+const TRAINED = { H: [0.02, 0.45], eta: [0.5, 4], rho: [-0.95, 0.5], xi: [0.01, 0.36], T: [0.02, 2] };
 const C = { bg: "#0b0d10", panel: "#12161c", border: "#21262d", text: "#e6edf3", muted: "#8b949e", accent: "#58a6ff",
   green: "#3fb950", red: "#f85149", amber: "#d29922", purple: "#a371f7" };
 const FONT = "ui-monospace, Menlo, monospace";

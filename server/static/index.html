@@ -192,7 +192,7 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <a class="btn" href="/playground">Open playground</a>
 </div>
 <div class="stats">
-<div class="stat"><b>0.011</b><span>vol pts median error of the AI model</span></div>
+<div class="stat"><b>0.019</b><span>vol pts median error of the AI model (MC label noise 0.023)</span></div>
 <div class="stat"><b>96%</b><span>coverage of its 95% error band on unseen parameters</span></div>
 <div class="stat"><b>1,200x</b><span>fewer paths, Heston far out of the money</span></div>
 <div class="stat"><b>56x</b><span>fewer paths, American options, with a guaranteed price range</span></div>
@@ -206,7 +206,7 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <section id="demo">
 <div class="wrap">
 <h2>Instant rough Bergomi smile with calibrated 95% error bars</h2>
-<p class="muted">A neural surrogate trained on roughcv's own Monte Carlo returns a full implied-vol smile in under a millisecond of model time. Median error 0.011 vol points; the 95% band covered 94% of 384 unseen parameter sets priced with 200,000 paths each (correlation up to +0.5, maturities from 1 week). A rough Heston model is in the playground too. Move a slider, or try the out-of-range test: it refuses instead of extrapolating. No key needed.</p>
+<p class="muted">A neural surrogate trained on roughcv's own Monte Carlo returns a full implied-vol smile in under a millisecond of model time. Median error 0.019 vol points, below the 0.023 noise of the 200,000-path test labels; the 95% band covered 95.0% of 384 unseen parameter sets (H down to 0.02, vol of vol to 4, variance to 0.36 for crypto, correlation up to +0.5, maturities from 1 week). A rough Heston model is in the playground too. Move a slider, or try the out-of-range test: it refuses instead of extrapolating. No key needed.</p>
 <div class="demo-grid">
 <div class="panel" id="controls"></div>
 <div class="panel">
@@ -374,10 +374,10 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])</pre>
 "use strict";
 const DEFAULT = {"strikes":[0.71219,0.72504,0.73813,0.75145,0.76501,0.77881,0.79287,0.80718,0.82174,0.83657,0.85167,0.86704,0.88269,0.89862,0.91483,0.93134,0.94815,0.96526,0.98268,1.00042,1.01847,1.03685,1.05556,1.07461,1.094,1.11375,1.13385,1.15431,1.17514,1.19635,1.21794,1.23992,1.26229,1.28507,1.30826],"iv":[0.30032,0.29414,0.28788,0.28156,0.27516,0.26869,0.26214,0.25551,0.24878,0.24195,0.23501,0.22795,0.22077,0.21347,0.20603,0.19846,0.19074,0.18286,0.17481,0.16658,0.15819,0.14968,0.14116,0.13279,0.12486,0.11781,0.112,0.10759,0.10452,0.10261,0.10163,0.10137,0.10164,0.10231,0.10329],"iv_low":[0.29923,0.2931,0.28685,0.2805,0.27408,0.2676,0.26105,0.25441,0.24812,0.24129,0.23436,0.22731,0.22013,0.21282,0.20539,0.19782,0.19013,0.18223,0.17415,0.16593,0.15756,0.14907,0.14052,0.13208,0.12417,0.11716,0.11136,0.10696,0.1039,0.10125,0.10025,0.10003,0.10031,0.10085,0.10164],"iv_high":[0.30142,0.29518,0.28892,0.28262,0.27624,0.26979,0.26324,0.2566,0.24944,0.2426,0.23565,0.22859,0.22141,0.21411,0.20668,0.19909,0.19136,0.1835,0.17547,0.16723,0.15881,0.15029,0.14181,0.1335,0.12556,0.11846,0.11264,0.10821,0.10514,0.10397,0.10301,0.1027,0.10297,0.10377,0.10493]};
 const CONTROLS = [
-  ["H", "H (Hurst)", 0.04, 0.45, 0.01, 0.1],
-  ["eta", "eta (vol of vol)", 0.5, 3.0, 0.05, 1.9],
+  ["H", "H (Hurst)", 0.02, 0.45, 0.01, 0.1],
+  ["eta", "eta (vol of vol)", 0.5, 4.0, 0.05, 1.9],
   ["rho", "rho (spot-vol corr.)", -0.95, 0.5, 0.01, -0.9],
-  ["xi", "xi (forward variance)", 0.01, 0.16, 0.005, 0.04],
+  ["xi", "xi (forward variance)", 0.01, 0.36, 0.005, 0.04],
   ["T", "T (maturity, years)", 0.1, 2.0, 0.05, 0.5]
 ];
 const PARAMS = CONTROLS.map(function (c) { return c[0]; });
