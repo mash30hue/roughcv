@@ -55,6 +55,7 @@ fits it every hour to world index, commodity and crypto option smiles (`live/`).
 
 ## Exact forward-variance curves
 
+`POST /v1/instant/rough-bergomi/curve` prices a rough Bergomi smile under a whole forward-variance curve in milliseconds (median error 0.057 vol points, 4x better than a flat level with the same variance-swap value).
 `POST /v1/calibrate/rough-bergomi/curve` fits rough Bergomi with a full term structure xi0(t), made exact by a Monte Carlo correction, and returns the model-free curve from variance swaps. On a synthetic surface it removed a +0.02 bias in H. See docs/calibration.md.
 
 ## Heston and SABR
