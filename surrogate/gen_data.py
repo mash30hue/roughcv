@@ -28,14 +28,17 @@ from scipy.special import ndtr
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from roughcv.models import RoughBergomi  # noqa: E402
 
-V3 = os.environ.get("ROUGHCV_SURR_VERSION", "2") == "3"   # v3: rho up to +0.5, maturities from 1 week, wider strikes
+VER = os.environ.get("ROUGHCV_SURR_VERSION", "2")
+V3 = VER in ("3", "4")
+V4 = VER == "4"   # v4: also H down to 0.02, eta up to 4, xi up to 0.36 (crypto-level variance)   # v3: rho up to +0.5, maturities from 1 week, wider strikes
 KAPPA = 0  # same scheme as the roughcv Monte Carlo engine; kappa=1 kept for experiments
 N_STEPS, T_MAX = 320, 2.0
 N_TOP = 256  # steps over each parameter vector's own horizon: every label has >= 64 steps                       # dt = 1/160
 MATURITIES = np.array([0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0])
 T_IDX = np.rint(MATURITIES / (T_MAX / N_STEPS)).astype(int)
 Z = np.linspace(-3.0, 3.0, 15) if V3 else np.linspace(-2.5, 2.0, 13)   # k = z * sqrt(xi * T)
-BOX = {"H": (0.04, 0.45), "eta": (0.5, 3.0), "rho": (-0.95, 0.5) if V3 else (-0.95, -0.1), "xi": (0.01, 0.16)}
+BOX = {"H": (0.02 if V4 else 0.04, 0.45), "eta": (0.5, 4.0 if V4 else 3.0), "rho": (-0.95, 0.5) if V3 else (-0.95, -0.1),
+       "xi": (0.01, 0.36 if V4 else 0.16)}
 T_LO = 1.0 / 52 if V3 else 0.1                  # shortest maturity
 
 

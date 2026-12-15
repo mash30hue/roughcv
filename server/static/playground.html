@@ -147,6 +147,12 @@ const ENDPOINTS = [
     ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
     ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5],
     ["xi_mode", "xi_mode", "select", "flat", ["flat", "per_maturity"]]]},
+  {name: "Calibrate Heston (exact)", method: "POST", path: "/v1/calibrate/heston", needsKey: true, fields: [
+    ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
+    ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5]]},
+  {name: "Calibrate rough Heston (AI model)", method: "POST", path: "/v1/calibrate/rough-heston", needsKey: true, fields: [
+    ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
+    ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5]]},
   {name: "My usage", method: "GET", path: "/v1/usage", needsKey: true, fields: []}
 ];
 const PRESETS = [
@@ -482,6 +488,16 @@ function renderGreeks(d) {
 function renderCalib(d) {
   tabResults.textContent = "";
   const p = d.params, e = d.stderr, cards = document.createElement("div"); cards.className = "cards";
+  if (p.eta === undefined) {   // Heston / rough Heston: generic parameter cards
+    Object.keys(p).forEach(function (k) { cards.appendChild(card(k, Number(p[k]).toFixed(4), e && e[k] != null ? "± " + Number(e[k]).toFixed(4) : "")); });
+    cards.appendChild(card("Fit RMSE", Number(d.rmse_vol_pts).toFixed(3) + " vol pts", d.n_quotes_used + " quotes"));
+    cards.appendChild(card("Fit time", Math.round(d.fit_ms) + " ms", ""));
+    tabResults.appendChild(cards);
+    if (d.warnings && d.warnings.length) { const w = document.createElement("div"); w.className = "alert visible"; w.style.display = "block"; w.style.marginBottom = "12px"; w.textContent = "Warnings: " + d.warnings.join("; "); tabResults.appendChild(w); }
+    tabResults.appendChild(simpleTable(["T", "K", "market vol %", "model vol %", "residual (vol pts)", "note"],
+      d.quotes.map(function (q) { const r = q.model_iv == null ? null : 100 * (q.model_iv - q.iv); return [String(q.T), String(q.K), (100 * q.iv).toFixed(2), q.model_iv == null ? "" : (100 * q.model_iv).toFixed(2), r == null ? "" : r.toFixed(3), q.excluded || ""]; })));
+    return;
+  }
   cards.appendChild(card("H", Number(p.H).toFixed(3), d.H_interval95 ? "95% interval " + d.H_interval95[0].toFixed(3) + " to " + d.H_interval95[1].toFixed(3) : ""));
   cards.appendChild(card("eta", Number(p.eta).toFixed(3), "± " + Number(e.eta).toFixed(3)));
   cards.appendChild(card("rho", Number(p.rho).toFixed(3), "± " + Number(e.rho).toFixed(3)));

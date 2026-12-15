@@ -472,6 +472,22 @@ def calibrate_sabr_ep(req: ClassicCalibrateRequest, info: dict = Depends(auth)):
     return {**out, "path_steps": cost}
 
 
+@app.post("/v1/calibrate/rough-heston")
+def calibrate_rough_heston_ep(req: ClassicCalibrateRequest, info: dict = Depends(auth)):
+    """Fit rough Heston (H, lam, theta, nu, rho, V0) to your quotes with the instant rough Heston model."""
+    from roughcv.calibrate_rheston import calibrate_rough_heston
+    if len({qq.T for qq in req.quotes}) > 12:
+        raise HTTPException(422, "at most 12 maturities")
+    cost = meter(info, 1, CALIBRATE_COST)
+    try:
+        out = calibrate_rough_heston([qq.model_dump() for qq in req.quotes], S0=req.S0, r=req.r, q=req.q,
+                                     forwards=req.forwards)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    keys.charge(info["key_hash"], cost)
+    return {**out, "path_steps": cost}
+
+
 # ---------------------------------------------------------------- keyless demo
 # The instant model costs microseconds, so the landing page can call it without a key.
 # Per-IP sliding-window limit keeps the free host safe; Monte Carlo endpoints still need a key.
