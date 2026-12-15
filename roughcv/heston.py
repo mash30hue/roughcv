@@ -48,8 +48,13 @@ class Heston:
                 "S": np.exp(X), "U": U}
 
     # ---- exact polynomial moments of (X_T, v_T, Y_T) -------------------------
-    def moments(self, degree: int) -> dict[tuple[int, int, int], float]:
-        """E[X_T^a v_T^b Y_T^c] for a+b+c <= degree, Y_T = int_0^T X_t dt."""
+    def moments(self, degree: int, tilt: float = 0.0) -> dict[tuple[int, int, int], float]:
+        """E[X_T^a v_T^b Y_T^c] for a+b+c <= degree, Y_T = int_0^T X_t dt.
+
+        With tilt th != 0 the moments are under Q_th (dQ/dP = e^{th X_T} / E[e^{th X_T}]).  Q is again
+        polynomial: X gets extra drift (th + rho sigma C(T-t)) v and v gets sigma (rho th + sigma C(T-t)) v,
+        so the generator is time-dependent and the moments are a product of matrix exponentials over the
+        same piecewise-constant C grid that simulate_tilted uses (exact for that Q)."""
         basis = [m for m in product(range(degree + 1), repeat=3) if sum(m) <= degree]
         idx = {m: i for i, m in enumerate(basis)}
         k, th, s, rho, r = self.kappa, self.theta, self.sigma, self.rho, self.r
@@ -70,17 +75,33 @@ class Heston:
             add((a - 1, b, c), rho * s * a * b, j)          # rho sigma v d2/dxdv
         x0 = np.log(self.S0)
         z0 = np.array([x0**a * self.v0**b * 0.0**c for (a, b, c) in basis])
-        # E[m_j(Z_T)] = (exp(T G) e_j) evaluated at z0
-        E = z0 @ expm(self.T * G)
+        if tilt == 0.0:
+            # E[m_j(Z_T)] = (exp(T G) e_j) evaluated at z0
+            E = z0 @ expm(self.T * G)
+            return {m: float(E[idx[m]]) for m in basis}
+        Gx, Gv = np.zeros_like(G), np.zeros_like(G)          # v d/dx and v d/dv
+        for j, (a, b, c) in enumerate(basis):
+            if a >= 1 and (a - 1, b + 1, c) in idx:
+                Gx[idx[(a - 1, b + 1, c)], j] += a
+            if b >= 1:
+                Gv[j, j] += b
+        taus, _, C = _riccati(self, tilt)
+        n, dt = self.n_steps, self.T / self.n_steps
+        Ct = np.interp(self.T - np.linspace(0, self.T, n + 1), taus, C)
+        P = np.eye(len(basis))
+        for i in range(n):
+            Gi = G + (tilt + rho * s * Ct[i]) * Gx + s * (rho * tilt + s * Ct[i]) * Gv
+            P = P @ expm(dt * Gi)
+        E = z0 @ P
         return {m: float(E[idx[m]]) for m in basis}
 
 
 def spectral_features(sim: dict, model: Heston, degree: int = 4,
                       center: tuple[float, float] | None = None,
-                      scale: tuple[float, float] | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """Monomials ((X_T-cx)/sx)^a ((U-cu)/su)^c, 1 <= a+c <= degree, with exact means."""
+                      scale: tuple[float, float] | None = None, tilt: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+    """Monomials ((X_T-cx)/sx)^a ((U-cu)/su)^c, 1 <= a+c <= degree, with exact means (under Q_tilt)."""
     T = model.T
-    mom = model.moments(degree)
+    mom = model.moments(degree, tilt)
     cx, cu = center if center is not None else (np.log(model.S0), np.log(model.S0))
     sx, su = scale if scale is not None else (np.sqrt(model.v0 * T), np.sqrt(model.v0 * T / 3))
     XT, U = sim["X"][:, -1], sim["U"]
@@ -188,8 +209,7 @@ def price_heston(model: Heston, payoff, tilt: float | str | None = "auto", degre
                  n_fit: int = 20_000, n_test: int = 20_000, seed: int = 0):
     """Heston pricing with importance sampling (tilt) and spectral control variates.
 
-    Under Q the CV features are f(Z) * w with w = dP/dQ, so E_Q[f w] = E_P[f]: the exact
-    P-moments still give exact means. ``tilt=None`` or 0 turns IS off; degree=0 turns CVs off."""
+    Under Q the CV features are f(Z) with their exact Q-moments (Q is again polynomial). ``tilt=None`` or 0 turns IS off; degree=0 turns CVs off."""
     th = optimal_tilt(model, payoff, seed=seed + 99) if tilt == "auto" else float(tilt or 0.0)
     rng = np.random.default_rng(seed)
     if tilt == "auto" and degree is None and th != 0.0:
@@ -199,7 +219,7 @@ def price_heston(model: Heston, payoff, tilt: float | str | None = "auto", degre
         n_p = 4_000
         a = _heston_run(model, payoff, 0.0, _auto_degree(0.0), n_p, n_p, prng)
         b = _heston_run(model, payoff, th, _auto_degree(th), n_p, n_p, prng)
-        if a.stderr <= b.stderr or not b.stderr > 0:
+        if a.stderr <= 1.25 * b.stderr or not b.stderr > 0:   # tilt only for a clear win (cost, simplicity)
             th = 0.0
     if degree is None:
         degree = _auto_degree(th)
@@ -216,10 +236,9 @@ def price_heston(model: Heston, payoff, tilt: float | str | None = "auto", degre
 
 
 def _auto_degree(th: float) -> int:
-    # Weighted features f(Z) w rely on E_Q[f w] = E_P[f]; under strong tilts the discretised
-    # weight drifts from that identity and the CV fit amplifies the error (biased prices seen
-    # at th >= 7). So: no tilt -> degree-4 CVs; mild tilt -> degree 2; strong tilt -> IS only.
-    return 4 if th == 0.0 else (2 if th <= 3.0 else 0)
+    # Control variates use exact Q-moments (Heston.moments(tilt=th)), so they stay unbiased under any tilt.
+    # (Before: weighted features f(Z) w with P-moments drifted under strong tilts, forcing degree 0 at th > 3.)
+    return 4
 
 
 def _heston_run(model, payoff, th, degree, n_fit, n_test, rng):
@@ -230,10 +249,10 @@ def _heston_run(model, payoff, th, degree, n_fit, n_test, rng):
         w = sim["weight"] if sim["weight"] is not None else np.ones(n)
         y = payoff(sim) * w
         if degree > 0:
-            F, mu = spectral_features(sim, model, degree)
-            if th != 0.0:  # add w itself: E_Q[w] = 1
-                F, mu = np.column_stack([F, np.ones(n)]), np.append(mu, 1.0)
-            return y, F * w[:, None], mu
+            # plain features f(Z) with their exact means under the sampling measure (Q_th when tilted);
+            # no likelihood-ratio weighting, so the discretised weight cannot bias the control variates
+            F, mu = spectral_features(sim, model, degree, tilt=th)
+            return y, F, mu
         return y, np.zeros((n, 0)), np.zeros(0)
 
     y1, X1, mu = sample(n_fit)
