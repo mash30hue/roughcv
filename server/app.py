@@ -644,6 +644,12 @@ def live_fx_js():
     return FileResponse(_STATIC / "live_fx.js", media_type="application/javascript")
 
 
+@app.get("/result_fx.js", include_in_schema=False)
+def result_fx_js():
+    from fastapi.responses import FileResponse
+    return FileResponse(_STATIC / "result_fx.js", media_type="application/javascript")
+
+
 @app.get("/benchmarks.json", include_in_schema=False)
 def benchmarks_json():
     from fastapi.responses import FileResponse

@@ -64,6 +64,19 @@ pre{margin:0;padding:12px 14px;background:var(--bg);border:1px solid var(--borde
 .empty-state{padding:36px 16px;text-align:center;color:var(--muted);font-family:var(--font-mono);font-size:.84rem;border:1px dashed var(--border);border-radius:6px}
 @media (max-width:900px){.workbench{grid-template-columns:minmax(0,1fr)}}
 .workbench>*{min-width:0}
+#fx-result{min-width:0}.rfx-wrap{background:#0b0d10;border:1px solid #21262d;border-radius:8px;color:#e6edf3;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:12px 0;overflow:hidden;width:100%;box-sizing:border-box}
+.rfx-head{align-items:center;background:#12161c;border-bottom:1px solid #21262d;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:8px 12px}
+.rfx-title{color:#e6edf3;font-size:12px;font-weight:600}
+.rfx-btn{background:#0b0d10;border:1px solid #21262d;border-radius:5px;color:#58a6ff;cursor:pointer;font:inherit;font-size:11px;padding:3px 10px}.rfx-btn:hover{border-color:#58a6ff}
+.rfx-canvas{background:#12161c;display:block;width:100%}
+.rfx-intervals{background:#0b0d10;border-top:1px solid #21262d;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));padding:8px 12px}
+.rfx-iv-card{background:#12161c;border:1px solid #21262d;border-radius:5px;padding:6px 8px}
+.rfx-iv-head{display:flex;font-size:11px;justify-content:space-between;margin-bottom:5px}.rfx-iv-name{color:#8b949e}.rfx-iv-val{color:#e6edf3;font-weight:600}
+.rfx-iv-track{background:#0b0d10;border-radius:3px;height:6px;position:relative}
+.rfx-iv-fill{background:rgba(163,113,247,.55);border-radius:3px;height:100%;position:absolute}
+.rfx-iv-mark{background:#e6edf3;height:10px;position:absolute;top:-2px;transform:translateX(-50%);width:2px}
+.rfx-iv-sub{color:#8b949e;font-size:10px;margin-top:4px}
+.rfx-caption{background:#0b0d10;border-top:1px solid #21262d;color:#8b949e;font-size:11.5px;line-height:1.45;padding:8px 12px;word-break:break-word}
 </style>
 </head>
 <body>
@@ -344,6 +357,8 @@ function run() {
         const pth = ENDPOINTS[cur].path;
         if (cur === 0 || pth === "/v1/instant/rough-heston" || pth === "/v1/instant/heston" || pth === "/v1/instant/sabr") renderInstant(data, body, net); else if (pth === "/v1/usage") renderUsage(data);
         else if (pth.indexOf("/greeks") > 0) renderGreeks(data); else if (pth.indexOf("/bayes") > 0) renderBayes(data); else if (pth.indexOf("/calibrate/") > 0) renderCalib(data); else renderMC(data, body);
+        const fxHost = document.createElement("div"); fxHost.id = "fx-result"; tabResults.prepend(fxHost);
+        document.dispatchEvent(new CustomEvent("roughcv:result", {detail: {path: activePath(), body: body, data: data, host: fxHost}}));
       });
     })
     .catch(function (err) { showError("Network error: " + err.message + " (the free server may be waking up; try again in a minute)"); statusLine.textContent = "Network error"; })
@@ -542,5 +557,6 @@ function renderUsage(d) {
 })();
 })();
 </script>
+<script src="/result_fx.js" defer></script>
 </body>
 </html>
