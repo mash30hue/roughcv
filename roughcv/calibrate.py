@@ -305,6 +305,18 @@ def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", start
                if min(v - lo, hi - v) < 1e-3 * (hi - lo)]
     if np.any((xis - b[3][0] < 1e-3 * (b[3][1] - b[3][0])) | (b[3][1] - xis < 1e-3 * (b[3][1] - b[3][0]))):
         on_edge.append("xi")
+    # Quote sensitivities (implicit function theorem at the optimum, Gauss-Newton form):
+    # J^T r = 0  =>  d x / d iv_i = (J^T J)^+ J^T diag(w), with w the residual weights (r = (m - iv) w).
+    Jw = cal.jac(res.x)
+    Xq, *_ = cal._rows(res.x)
+    _, s_q, _ = cal.sg.predict_grad(Xq)
+    w_q = cal._weights(Xq, s_q)
+    dx_div = np.linalg.pinv(Jw.T @ Jw) @ Jw.T * w_q[None, :]          # (p, n_used), per unit of fitting-clock vol
+    dnat = D @ dx_div / math.sqrt(c) * 0.01                           # per 1 vol pt of the market quote
+    sens = {"H": dnat[0], "eta": ch * (dnat[1] + eta * math.log(c) * dnat[0]) if c != 1.0 else dnat[1],
+            "rho": dnat[2]}
+    if cal.n_xi == 1:
+        sens["xi"] = dnat[3] * c
     # model vols on all usable quotes
     X, z, zc, _, _ = cal._rows(res.x)
     m, s, _ = cal.sg.predict_grad(X)
@@ -317,7 +329,8 @@ def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", start
                "market_iv": None if not np.isfinite(data.iv[i]) else float(data.iv[i] * sc)}
         if cal.used[i]:
             row.update(model_iv=float(m[j] * sc), residual_vol_pts=float(100 * resid[j] * sc),
-                       model_band95_vol_pts=float(100 * band[j] * sc), clipped=bool(z[j] != zc[j]))
+                       model_band95_vol_pts=float(100 * band[j] * sc), clipped=bool(z[j] != zc[j]),
+                       sensitivity_per_vol_pt={k_: float(v_[j]) for k_, v_ in sens.items()})
             j += 1
         else:
             row["excluded"] = cal.reason[i]
@@ -352,6 +365,10 @@ def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", start
         "time_scale": c,
         "on_edge": on_edge,
         "butterfly_violations": arb,
+        "H_driven_by": [{"T": quotes_out[i]["T"], "K": quotes_out[i]["K"],
+                         "dH_per_vol_pt": quotes_out[i]["sensitivity_per_vol_pt"]["H"]}
+                        for i in sorted((i for i, row in enumerate(quotes_out) if "sensitivity_per_vol_pt" in row),
+                                        key=lambda i: -abs(quotes_out[i]["sensitivity_per_vol_pt"]["H"]))[:5]],
         "warnings": warnings,
         "quotes": quotes_out,
         "fit_ms": 1000 * (time.perf_counter() - t0),

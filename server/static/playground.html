@@ -504,6 +504,7 @@ function renderCalib(d) {
   cards.appendChild(card("xi", typeof p.xi === "number" ? Number(p.xi).toFixed(4) : Object.keys(p.xi).map(function (k) { return k + ": " + Number(p.xi[k]).toFixed(4); }).join(", "), typeof e.xi === "number" ? "± " + Number(e.xi).toFixed(4) : "per maturity"));
   cards.appendChild(card("Fit RMSE", Number(d.rmse_vol_pts).toFixed(3) + " vol pts", d.n_quotes_used + " quotes, max " + Number(d.max_abs_residual_vol_pts).toFixed(3)));
   cards.appendChild(card("Fit time", Math.round(d.fit_ms) + " ms", "4 starts + H profile"));
+  if (d.H_driven_by && d.H_driven_by.length) { const h = d.H_driven_by[0]; cards.appendChild(card("H is set mostly by", "T " + h.T + ", K " + h.K, "1 vol pt there moves H by " + h.dH_per_vol_pt.toFixed(4))); }
   tabResults.appendChild(cards);
   if (d.warnings && d.warnings.length) { const w = document.createElement("div"); w.className = "alert visible"; w.style.display = "block"; w.style.marginBottom = "12px"; w.textContent = "Warnings: " + d.warnings.join("; "); tabResults.appendChild(w); }
   tabResults.appendChild(simpleTable(["T", "K", "market vol %", "model vol %", "residual (vol pts)", "model 95% band (vol pts)", "note"],

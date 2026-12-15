@@ -77,3 +77,13 @@ oil) and bitcoin and ether options. A scheduled GitHub Actions job (`live/fetch_
 fetches free, unofficial data (Yahoo Finance, delayed; Deribit's public API for crypto), calibrates,
 and publishes only the fitted parameters, the fitted smiles and market implied vols to the
 `live-data` branch. It is a demonstration, not a trading signal.
+
+## Which quotes drive the fit (calibration Jacobians)
+
+Every used quote in the response carries `sensitivity_per_vol_pt`: how much each fitted parameter moves if that
+quote's implied vol moves by 1 vol point, with all other quotes fixed. It comes from the implicit function
+theorem at the optimum (Gauss-Newton form, d params / d iv = (J'J)^-1 J' W), so it costs nothing extra.
+`H_driven_by` lists the five quotes with the largest effect on H. Checked against bump-and-recalibrate
+finite differences: agreement within 1 to 4% (the small gap is the neglected residual-curvature term).
+Use it to see which strikes actually identify roughness, to size hedges of the fit itself, and to spot a
+single stale quote that is moving H.
