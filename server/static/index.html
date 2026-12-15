@@ -143,6 +143,18 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 .rfx-iv-mark{background:#e6edf3;height:10px;position:absolute;top:-2px;transform:translateX(-50%);width:2px}
 .rfx-iv-sub{color:#8b949e;font-size:10px;margin-top:4px}
 .rfx-caption{background:#0b0d10;border-top:1px solid #21262d;color:#8b949e;font-size:11.5px;line-height:1.45;padding:8px 12px;word-break:break-word}
+.rfx2{background:#12161c;border:1px solid #21262d;border-radius:8px;padding:12px;margin-top:12px;color:#e6edf3;font:12px/1.4 ui-monospace,Menlo,monospace;box-sizing:border-box}
+.rfx2-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.rfx2-title{font-weight:600;color:#e6edf3;margin-right:auto}
+.rfx2-ctrls{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.rfx2-btn,.rfx2-tab{background:#0b0d10;color:#8b949e;border:1px solid #21262d;border-radius:5px;padding:3px 8px;font:11px ui-monospace,Menlo,monospace;cursor:pointer}
+.rfx2-btn:hover,.rfx2-tab:hover{color:#e6edf3;border-color:#58a6ff}
+.rfx2-tab.active{background:rgba(88,166,255,.16);color:#58a6ff;border-color:#58a6ff}
+.rfx2-cv{display:block;width:100%;border-radius:4px;background:#0b0d10}
+.rfx2-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.rfx2-sub{flex:1 1 148px;min-width:140px;background:#0b0d10;border:1px solid #21262d;border-radius:6px;padding:6px;box-sizing:border-box}
+.rfx2-list,.rfx2-cap{margin-top:7px;color:#8b949e;font-size:11px;line-height:1.45;word-break:break-word}
+@media(max-width:400px){.rfx2{padding:10px}.rfx2-sub{flex:1 1 136px;min-width:130px}}
 </style>
 </head>
 <body>
@@ -565,5 +577,6 @@ renderChart(DEFAULT);
 </script>
 <script src="/live_fx.js" defer></script>
 <script src="/result_fx.js" defer></script>
+<script src="/result_fx2.js" defer></script>
 </body>
 </html>
