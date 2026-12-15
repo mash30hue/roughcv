@@ -87,3 +87,15 @@ theorem at the optimum (Gauss-Newton form, d params / d iv = (J'J)^-1 J' W), so 
 finite differences: agreement within 1 to 4% (the small gap is the neglected residual-curvature term).
 Use it to see which strikes actually identify roughness, to size hedges of the fit itself, and to spot a
 single stale quote that is moving H.
+
+## Bayesian calibration (posterior over the parameters)
+
+`POST /v1/calibrate/rough-bergomi/bayes` returns the full posterior over (H, eta, rho, xi) instead of one best fit:
+medians, 90% intervals, correlations, 200 posterior draws, and 90% posterior-predictive implied-vol bands on your
+strikes. Likelihood: residuals scaled by quote spread and the surrogate's own error band, tempered by the reduced
+chi-square when the model misfits. Sampler: Metropolis with the Laplace covariance as proposal, started at the best fit.
+
+Validation (`surrogate/check_bayes.py`, 30 synthetic smiles, 3 maturities x 9 strikes, 0.3 vol pt quote noise):
+the true parameters fell inside the 90% intervals for H 100%, eta 97%, rho 90%, xi 93% of fits, so the intervals are
+calibrated to slightly conservative. Use the draws to price exotics under parameter uncertainty: run the Monte Carlo
+endpoint on a few dozen draws and take quantiles, which gives a model-uncertainty reserve rather than a single price.

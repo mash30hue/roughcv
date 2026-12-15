@@ -153,6 +153,9 @@ const ENDPOINTS = [
   {name: "Calibrate rough Heston (AI model)", method: "POST", path: "/v1/calibrate/rough-heston", needsKey: true, fields: [
     ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
     ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5]]},
+  {name: "Bayesian calibration (AI model)", method: "POST", path: "/v1/calibrate/rough-bergomi/bayes", needsKey: true, fields: [
+    ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
+    ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5]]},
   {name: "My usage", method: "GET", path: "/v1/usage", needsKey: true, fields: []}
 ];
 const PRESETS = [
@@ -340,7 +343,7 @@ function run() {
         statusLine.textContent = "Done in " + (net / 1000).toFixed(2) + " s" + srv + (demo ? " · keyless demo" : "");
         const pth = ENDPOINTS[cur].path;
         if (cur === 0 || pth === "/v1/instant/rough-heston" || pth === "/v1/instant/heston" || pth === "/v1/instant/sabr") renderInstant(data, body, net); else if (pth === "/v1/usage") renderUsage(data);
-        else if (pth.indexOf("/greeks") > 0) renderGreeks(data); else if (pth.indexOf("/calibrate/") > 0) renderCalib(data); else renderMC(data, body);
+        else if (pth.indexOf("/greeks") > 0) renderGreeks(data); else if (pth.indexOf("/bayes") > 0) renderBayes(data); else if (pth.indexOf("/calibrate/") > 0) renderCalib(data); else renderMC(data, body);
       });
     })
     .catch(function (err) { showError("Network error: " + err.message + " (the free server may be waking up; try again in a minute)"); statusLine.textContent = "Network error"; })
@@ -484,6 +487,15 @@ function renderGreeks(d) {
   const n = document.createElement("p"); n.className = "status-line"; n.style.marginTop = "10px";
   n.textContent = "Delta and gamma move the smile with the forward (sticky moneyness). Model-parameter Greeks are partials at fixed strike and spot.";
   tabResults.appendChild(n);
+}
+function renderBayes(d) {
+  tabResults.textContent = "";
+  const cards = document.createElement("div"); cards.className = "cards";
+  Object.keys(d.params_median).forEach(function (k) { const iv = d.params_90[k]; cards.appendChild(card(k, Number(d.params_median[k]).toFixed(4), "90% interval " + Number(iv[0]).toFixed(4) + " to " + Number(iv[1]).toFixed(4))); });
+  cards.appendChild(card("Sampler", Math.round(d.fit_ms) + " ms", "acceptance " + (100 * d.acceptance).toFixed(0) + "%, ESS(H) " + Math.round(d.ess_H)));
+  tabResults.appendChild(cards);
+  tabResults.appendChild(simpleTable(["T", "K", "market vol %", "posterior 5% %", "median %", "95% %"],
+    d.smile_band90.map(function (q) { return [String(q.T), String(q.K), (100 * q.iv).toFixed(2), (100 * q.iv_05).toFixed(2), (100 * q.iv_50).toFixed(2), (100 * q.iv_95).toFixed(2)]; })));
 }
 function renderCalib(d) {
   tabResults.textContent = "";

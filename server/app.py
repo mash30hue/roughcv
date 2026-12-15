@@ -362,6 +362,33 @@ def calibrate_rough_bergomi(req: CalibrateRequest, info: dict = Depends(auth)):
     return {**out, "path_steps": cost}
 
 
+class BayesRequest(BaseModel):
+    quotes: list[Quote] = Field(..., min_length=6, max_length=200)
+    S0: float = Field(1.0, gt=0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    q: float = Field(0.0, ge=-0.1, le=0.5)
+    forwards: dict[str, float] | None = None
+    n_steps: int = Field(4000, ge=1000, le=8000, description="Metropolis steps (more = smoother posterior, slower)")
+
+
+@app.post("/v1/calibrate/rough-bergomi/bayes")
+def calibrate_rough_bergomi_bayes(req: BayesRequest, info: dict = Depends(auth)):
+    """Bayesian calibration: posterior over (H, eta, rho, xi) with 90% intervals, correlations, 200 posterior draws
+    and posterior-predictive 90% implied-vol bands on your strikes. Intervals were checked on synthetic smiles:
+    the true parameters fell inside the 90% intervals 90-100% of the time."""
+    from roughcv.bayes import posterior
+    if len({qq.T for qq in req.quotes}) > 12:
+        raise HTTPException(422, "at most 12 maturities")
+    cost = meter(info, 1, 4 * CALIBRATE_COST)
+    try:
+        out = posterior([qq.model_dump() for qq in req.quotes], S0=req.S0, r=req.r, q=req.q, forwards=req.forwards,
+                        n_steps=req.n_steps, burn=req.n_steps // 4)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    keys.charge(info["key_hash"], cost)
+    return {**out, "path_steps": cost}
+
+
 # ---------------------------------------------------------------- Heston and SABR (exact, no AI model needed)
 class HestonRequest(BaseModel):
     kappa: float = Field(1.5, gt=0, le=20, description="mean-reversion speed")
