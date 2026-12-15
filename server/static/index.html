@@ -130,6 +130,19 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 @media (max-width:480px){.fx-flow-bar{font-size:11px;padding:6px 8px}.fx-vol-bar{width:42px}.fx-tape-item{padding:6px 10px;gap:6px}}
 @media (prefers-reduced-motion:reduce){#fx-tape{overflow-x:auto}.fx-tape-track{animation:none}.fx-tape-group[aria-hidden="true"]{display:none}.fx-pulse-dot,.fx-live-head b{animation:none}}
 @media (max-width:860px){.live-grid,.plans{grid-template-columns:1fr}}
+#fx-result{min-width:0}.rfx-wrap{background:#0b0d10;border:1px solid #21262d;border-radius:8px;color:#e6edf3;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:12px 0;overflow:hidden;width:100%;box-sizing:border-box}
+.rfx-head{align-items:center;background:#12161c;border-bottom:1px solid #21262d;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:8px 12px}
+.rfx-title{color:#e6edf3;font-size:12px;font-weight:600}
+.rfx-btn{background:#0b0d10;border:1px solid #21262d;border-radius:5px;color:#58a6ff;cursor:pointer;font:inherit;font-size:11px;padding:3px 10px}.rfx-btn:hover{border-color:#58a6ff}
+.rfx-canvas{background:#12161c;display:block;width:100%}
+.rfx-intervals{background:#0b0d10;border-top:1px solid #21262d;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));padding:8px 12px}
+.rfx-iv-card{background:#12161c;border:1px solid #21262d;border-radius:5px;padding:6px 8px}
+.rfx-iv-head{display:flex;font-size:11px;justify-content:space-between;margin-bottom:5px}.rfx-iv-name{color:#8b949e}.rfx-iv-val{color:#e6edf3;font-weight:600}
+.rfx-iv-track{background:#0b0d10;border-radius:3px;height:6px;position:relative}
+.rfx-iv-fill{background:rgba(163,113,247,.55);border-radius:3px;height:100%;position:absolute}
+.rfx-iv-mark{background:#e6edf3;height:10px;position:absolute;top:-2px;transform:translateX(-50%);width:2px}
+.rfx-iv-sub{color:#8b949e;font-size:10px;margin-top:4px}
+.rfx-caption{background:#0b0d10;border-top:1px solid #21262d;color:#8b949e;font-size:11.5px;line-height:1.45;padding:8px 12px;word-break:break-word}
 </style>
 </head>
 <body>
@@ -190,6 +203,8 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <svg id="smile-svg" class="smile-svg" viewBox="0 0 680 360" role="img" aria-label="Rough Bergomi implied volatility smile with 95% band"></svg>
 </div>
 <div id="demo-alert" class="alert-box" role="alert"></div>
+<div class="fx-live-head" style="margin-top:16px">3D: the same AI model across 7 maturities, recomputed when you move a slider. Drag to rotate.</div>
+<div id="fx-result"></div>
 <div class="chart-footer">
 <span id="demo-status" aria-live="polite">Precomputed default: H 0.1, eta 1.9, rho -0.9, xi 0.04, T 0.5</span>
 <a id="open-playground-link" href="/playground?H=0.1&amp;eta=1.9&amp;rho=-0.9&amp;xi=0.04&amp;T=0.5">Open in playground &rarr;</a>
@@ -429,6 +444,7 @@ function requestSmile(params) {
         }
         if (!res.ok) { showAlert("Request failed (" + res.status + "). Showing the last smile."); statusEl.textContent = ""; return; }
         showAlert(""); renderChart(d);
+        clearTimeout(window.__rfxT); window.__rfxT = setTimeout(function () { const h = document.getElementById("fx-result"); if (h) document.dispatchEvent(new CustomEvent("roughcv:result", {detail: {path: "/v1/demo/instant-smile", body: body, data: d, host: h}})); }, 700);
         statusEl.textContent = "Model time " + d.latency_ms.toFixed(2) + " ms · network " + net + " ms";
       });
     })
@@ -489,6 +505,13 @@ function renderChart(d) {
   hit.addEventListener("mousemove", move); hit.addEventListener("touchmove", move, {passive: true}); hit.addEventListener("mouseleave", leave); hit.addEventListener("touchend", leave);
 }
 renderChart(DEFAULT);
+(function () { // first 3D surface when the demo scrolls into view
+  const h = document.getElementById("fx-result"); if (!h || !("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver(function (es) { if (!es[0].isIntersecting) return; io.disconnect(); if (h.childNodes.length) return;
+    const b = {H: 0.1, eta: 1.9, rho: -0.9, xi: 0.04, T: 0.5, strikes: DEFAULT.strikes, level: 95};
+    document.dispatchEvent(new CustomEvent("roughcv:result", {detail: {path: "/v1/demo/instant-smile", body: b, data: DEFAULT, host: h}})); });
+  io.observe(h);
+})();
 })();
 // ---------------------------------------------------------------- today's smiles
 (function () {
@@ -541,5 +564,6 @@ renderChart(DEFAULT);
 })();
 </script>
 <script src="/live_fx.js" defer></script>
+<script src="/result_fx.js" defer></script>
 </body>
 </html>
