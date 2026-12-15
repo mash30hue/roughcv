@@ -184,3 +184,18 @@ def test_instant_rough_heston(key):
     assert abs(d["iv"][1] - 0.1138) < 0.003   # semi-closed form ATM iv for the defaults is 0.1138
     r = client.post("/v1/instant/rough-heston", json={"H": 0.01}, headers=H(key))
     assert r.status_code == 422
+
+
+def test_heston_and_sabr(key):
+    r = client.post("/v1/instant/heston", json={"S0": 100, "T": 0.5, "strikes": [80, 100, 120]}, headers=H(key))
+    assert r.status_code == 200, r.text
+    assert all(0.05 < v < 0.5 for v in r.json()["iv"])
+    r = client.post("/v1/instant/sabr", json={"T": 1.0, "strikes": [1.0]}, headers=H(key))
+    assert abs(r.json()["iv"][0] - 0.255133) < 1e-5
+    from roughcv.classic import sabr_iv
+    import numpy as np
+    K = np.linspace(0.8, 1.2, 7)
+    q = [{"T": 1.0, "K": float(k), "iv": float(v)} for k, v in zip(K, sabr_iv(1.0, K, 1.0, 0.2, 1.0, -0.3, 0.6))]
+    r = client.post("/v1/calibrate/sabr", json={"quotes": q}, headers=H(key))
+    p = r.json()["maturities"]["1"]["params"]
+    assert abs(p["alpha"] - 0.2) < 1e-4 and abs(p["rho"] + 0.3) < 1e-3 and abs(p["nu"] - 0.6) < 1e-3

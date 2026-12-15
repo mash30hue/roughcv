@@ -47,6 +47,11 @@ Carlo bump-and-reprice) and **calibration to your own option quotes** in under a
 interval for H and per-quote diagnostics: [docs/calibration.md](docs/calibration.md). The home page
 fits it every hour to world index, commodity and crypto option smiles (`live/`).
 
+## Heston and SABR
+
+Exact Heston pricing (matches QuantLib to 1e-10) and SABR (Hagan 2002), with calibration endpoints for both:
+`/v1/instant/heston`, `/v1/instant/sabr`, `/v1/calibrate/heston`, `/v1/calibrate/sabr`. See docs/classic.md.
+
 ## Benchmarks
 
 `python benchmarks/run.py` reruns every published number on a pre-registered parameter suite against

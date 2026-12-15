@@ -24,5 +24,6 @@ nav:
   - API reference: api.md
   - Instant pricing (AI model): instant.md
   - Greeks and calibration: calibration.md
+  - Heston and SABR: classic.md
   - Physics use cases: physics.md
   - Pricing plans: pricing.md

@@ -7,6 +7,7 @@ key's monthly quota before the simulation runs.
 from __future__ import annotations
 
 import os
+import math
 import time
 from typing import Literal
 
@@ -357,6 +358,116 @@ def calibrate_rough_bergomi(req: CalibrateRequest, info: dict = Depends(auth)):
     residuals per quote, excluded quotes with reasons, and butterfly-arbitrage flags."""
     cost = meter(info, 1, CALIBRATE_COST)
     out = _calibrate(req)
+    keys.charge(info["key_hash"], cost)
+    return {**out, "path_steps": cost}
+
+
+# ---------------------------------------------------------------- Heston and SABR (exact, no AI model needed)
+class HestonRequest(BaseModel):
+    kappa: float = Field(1.5, gt=0, le=20, description="mean-reversion speed")
+    theta: float = Field(0.04, gt=0, le=2, description="long-run variance")
+    sigma: float = Field(0.6, gt=0, le=5, description="vol of variance")
+    rho: float = Field(-0.7, gt=-1, lt=1)
+    v0: float = Field(0.03, gt=0, le=2, description="initial variance")
+    S0: float = Field(1.0, gt=0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    q: float = Field(0.0, ge=-0.1, le=0.5)
+    T: float = Field(0.5, gt=0, le=30)
+    strikes: list[float] = Field([0.9, 1.0, 1.1], min_length=1, max_length=200)
+    payoff: Literal["call", "put"] = "call"
+
+
+class SabrRequest(BaseModel):
+    alpha: float = Field(0.25, gt=0, le=5)
+    beta: float = Field(1.0, ge=0, le=1)
+    rho: float = Field(-0.4, gt=-1, lt=1)
+    nu: float = Field(0.8, gt=0, le=10)
+    S0: float = Field(1.0, gt=0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    q: float = Field(0.0, ge=-0.1, le=0.5)
+    T: float = Field(1.0, gt=0, le=30)
+    strikes: list[float] = Field([0.9, 1.0, 1.1], min_length=1, max_length=200)
+    payoff: Literal["call", "put"] = "call"
+
+
+class ClassicCalibrateRequest(BaseModel):
+    quotes: list[Quote] = Field(..., min_length=4, max_length=400)
+    S0: float = Field(1.0, gt=0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    q: float = Field(0.0, ge=-0.1, le=0.5)
+    forwards: dict[str, float] | None = None
+    beta: float = Field(1.0, ge=0, le=1, description="SABR only: fixed beta")
+
+
+CLASSIC_COST_PER_STRIKE = 500
+
+
+def _classic_out(K, iv, F, T, r, kind, t0, model, cost):
+    from roughcv.classic import black_price
+    df = math.exp(-r * T)
+    pr = black_price(F, K, T, iv, df, kind).tolist()
+    # exact formulas: no model error band, so low = high = value (keeps the response shape of /v1/instant/*)
+    return {"model": model, "strikes": K.tolist(), "iv": iv.tolist(), "iv_low": iv.tolist(), "iv_high": iv.tolist(),
+            "price": pr, "price_low": pr, "price_high": pr,
+            "latency_ms": round(1000 * (time.perf_counter() - t0), 2), "path_steps": cost}
+
+
+@app.post("/v1/instant/heston")
+def instant_heston(req: HestonRequest, info: dict = Depends(auth)):
+    """Exact Heston prices and implied vols (semi-closed form, Lewis formula; matches QuantLib's
+    AnalyticHestonEngine to 1e-10). Milliseconds for up to 200 strikes."""
+    from roughcv.classic import heston_iv
+    K = np.asarray(req.strikes, dtype=float)
+    if np.any(K <= 0):
+        raise HTTPException(422, "strikes must be positive")
+    cost = meter(info, len(K), CLASSIC_COST_PER_STRIKE)
+    t0 = time.perf_counter()
+    F = req.S0 * math.exp((req.r - req.q) * req.T)
+    iv = heston_iv(F, K, req.T, req.kappa, req.theta, req.sigma, req.rho, req.v0)
+    keys.charge(info["key_hash"], cost)
+    return _classic_out(K, iv, F, req.T, req.r, req.payoff, t0, "heston-exact", cost)
+
+
+@app.post("/v1/instant/sabr")
+def instant_sabr(req: SabrRequest, info: dict = Depends(auth)):
+    """SABR implied vols and prices by the Hagan et al. (2002) formula."""
+    from roughcv.classic import sabr_iv
+    K = np.asarray(req.strikes, dtype=float)
+    if np.any(K <= 0):
+        raise HTTPException(422, "strikes must be positive")
+    cost = meter(info, len(K), CLASSIC_COST_PER_STRIKE)
+    t0 = time.perf_counter()
+    F = req.S0 * math.exp((req.r - req.q) * req.T)
+    iv = sabr_iv(F, K, req.T, req.alpha, req.beta, req.rho, req.nu)
+    keys.charge(info["key_hash"], cost)
+    return _classic_out(K, iv, F, req.T, req.r, req.payoff, t0, "sabr-hagan2002", cost)
+
+
+@app.post("/v1/calibrate/heston")
+def calibrate_heston_ep(req: ClassicCalibrateRequest, info: dict = Depends(auth)):
+    """Fit Heston (kappa, theta, sigma, rho, v0) to your quotes across maturities, with standard errors."""
+    from roughcv.classic import calibrate_heston
+    if len({qq.T for qq in req.quotes}) > 12:
+        raise HTTPException(422, "at most 12 maturities")
+    cost = meter(info, 1, CALIBRATE_COST)
+    try:
+        out = calibrate_heston([qq.model_dump() for qq in req.quotes], S0=req.S0, r=req.r, q=req.q, forwards=req.forwards)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    keys.charge(info["key_hash"], cost)
+    return {**out, "path_steps": cost}
+
+
+@app.post("/v1/calibrate/sabr")
+def calibrate_sabr_ep(req: ClassicCalibrateRequest, info: dict = Depends(auth)):
+    """Fit SABR (alpha, rho, nu) per maturity with fixed beta."""
+    from roughcv.classic import calibrate_sabr
+    cost = meter(info, 1, CALIBRATE_COST // 5)
+    try:
+        out = calibrate_sabr([qq.model_dump() for qq in req.quotes], S0=req.S0, r=req.r, q=req.q,
+                             forwards=req.forwards, beta=req.beta)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     keys.charge(info["key_hash"], cost)
     return {**out, "path_steps": cost}
 
