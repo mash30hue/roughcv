@@ -53,6 +53,7 @@ def main():
     ap.add_argument("--members", type=int, default=3)
     ap.add_argument("--width", type=int, default=64)
     ap.add_argument("--depth", type=int, default=3)
+    ap.add_argument("--recal", action="store_true", help="keep the trained weights, redo the conformal calibration")
     a = ap.parse_args()
     torch.set_num_threads(int(os.environ.get("TORCH_THREADS", "2")))
     base = default()
@@ -66,7 +67,10 @@ def main():
     c_max = float(np.max(np.abs(C)))
     out = {"members": np.array(a.members), "n_layers": np.array(a.depth + 1), "eps": np.array(5e-4),
            "c_max": np.array(c_max)}
-    for e in range(a.members):
+    if a.recal:
+        old = dict(np.load(a.out))
+        out = {k: v for k, v in old.items() if not k.startswith("q")}
+    for e in range(0 if a.recal else a.members):
         torch.manual_seed(100 + e)
         net = mlp(a.width, a.depth)
         opt = torch.optim.Adam(net.parameters(), lr=2e-3)
@@ -89,6 +93,9 @@ def main():
             out[f"b{e}_{l}"] = m.bias.detach().numpy().copy()
     np.savez_compressed(a.out, **out)
     sg = CurveSurrogate(a.out, base=base, calibrated=False)
+    import time
+    while not os.path.exists(a.cal):          # the calibration set may still be generating
+        time.sleep(30)
     dc = dict(np.load(a.cal))
     Xc, Cc, yc, sc_, gc = rows(dc)
     mc, sp = sg.predict_rows(Xc, Cc)

@@ -279,13 +279,59 @@ def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
             "path_steps": cost}
 
 
+class CurveInstantRequest(BaseModel):
+    H: float = Field(0.1, description="Hurst parameter, 0.02 to 0.45")
+    eta: float = Field(1.9, description="vol of vol, 0.5 to 4")
+    rho: float = Field(-0.9, description="spot-vol correlation, -0.95 to 0.5")
+    curve_times: list[float] = Field([0.25, 0.5], min_length=1, max_length=50,
+                                     description="end times (years) of the forward-variance pieces, increasing")
+    curve_xi: list[float] = Field([0.03, 0.05], min_length=1, max_length=50,
+                                  description="forward variance on each piece (flat after the last one)")
+    S0: float = Field(1.0, gt=0.0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    T: float = Field(0.5, description="maturity in years, 1 week (0.02) to 2")
+    strikes: list[float] = Field([0.9, 1.0, 1.1], min_length=1, max_length=50)
+    level: Literal[68, 95, 99] = 95
+
+
+@app.post("/v1/instant/rough-bergomi/curve")
+def instant_rough_bergomi_curve(req: CurveInstantRequest, info: dict = Depends(auth)):
+    """Instant rough Bergomi smile with a forward-variance CURVE xi0(t) (piecewise constant), not a flat level.
+    The AI model learns the curve's effect on top of the flat model at the same variance-swap level."""
+    from roughcv.fwdvar import xi_on_grid
+    from roughcv.surrogate_curve import default_curve
+    tt, xx = np.asarray(req.curve_times, float), np.asarray(req.curve_xi, float)
+    if len(tt) != len(xx) or np.any(np.diff(tt) <= 0) or tt[0] <= 0 or np.any(xx <= 0):
+        raise HTTPException(422, "curve_times must be positive and increasing, curve_xi positive, same length")
+    if any(k <= 0 for k in req.strikes):
+        raise HTTPException(422, "strikes must be positive")
+    cost = meter(info, len(req.strikes), INSTANT_COST_PER_STRIKE)
+    t0 = time.perf_counter()
+    curve = {"T": tt, "xi": xx}
+    try:
+        out = default_curve().price(req.H, req.eta, req.rho, lambda t: float(xi_on_grid(curve, t)), req.T,
+                                    req.strikes, S0=req.S0, r=req.r, level=req.level)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(422, str(e) + " (/v1/calibrate/rough-bergomi/curve has the exact Monte Carlo version)")
+    keys.charge(info["key_hash"], cost)
+    F, df = req.S0 * math.exp(req.r * req.T), math.exp(-req.r * req.T)
+    K = np.asarray(req.strikes, float)
+    v = out["iv"] * math.sqrt(req.T)
+    d1 = (np.log(F / K) + 0.5 * v * v) / v
+    from scipy.special import ndtr
+    price = df * (F * ndtr(d1) - K * ndtr(d1 - v))
+    res = {k: (v_.tolist() if hasattr(v_, "tolist") else v_) for k, v_ in out.items()}
+    return {"model": "rbergomi-curve-surrogate-v1", **res, "price": price.tolist(),
+            "latency_ms": round(1000 * (time.perf_counter() - t0), 2), "path_steps": cost}
+
+
 class InstantRoughHestonRequest(BaseModel):
-    H: float = Field(0.1, description="Hurst parameter, 0.05 to 0.45")
+    H: float = Field(0.1, description="Hurst parameter, 0.03 to 0.45")
     lam: float = Field(0.3, description="mean-reversion speed, 0.1 to 4")
-    theta: float = Field(0.02, description="long-run variance, 0.005 to 0.16")
-    nu: float = Field(0.3, description="vol of vol, 0.05 to 1")
+    theta: float = Field(0.02, description="long-run variance, 0.005 to 0.36")
+    nu: float = Field(0.3, description="vol of vol, 0.05 to 1.5")
     rho: float = Field(-0.7, description="spot-vol correlation, -0.95 to 0.5")
-    V0: float = Field(0.02, description="initial variance, 0.005 to 0.16")
+    V0: float = Field(0.02, description="initial variance, 0.005 to 0.36")
     S0: float = Field(1.0, gt=0.0)
     r: float = Field(0.0, ge=-0.1, le=0.5)
     T: float = Field(1.0, description="maturity in years, 1 week to 2")
@@ -309,7 +355,7 @@ def instant_rough_heston(req: InstantRoughHestonRequest, info: dict = Depends(au
         raise HTTPException(422, str(e))
     keys.charge(info["key_hash"], cost)
     res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
-    return {"model": "rheston-surrogate-v1", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
+    return {"model": "rheston-surrogate-v2", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
             "path_steps": cost}
 
 

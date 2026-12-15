@@ -223,3 +223,14 @@ def test_curve_calibration(key):
     d = r.json()
     assert len(d["forward_variance_curve"]["xi"]) == 3 and "model_free_curve" in d
     assert abs(d["params"]["H"] - 0.1) < 0.05
+
+
+def test_instant_curve(key):
+    flat = client.post("/v1/instant/rough-bergomi", json={"T": 0.5, "xi": 0.04, "strikes": [0.9, 1.0, 1.1]}, headers=H(key)).json()
+    r = client.post("/v1/instant/rough-bergomi/curve", json={"T": 0.5, "curve_times": [0.5], "curve_xi": [0.04],
+                                                            "strikes": [0.9, 1.0, 1.1]}, headers=H(key))
+    assert r.status_code == 200, r.text
+    assert max(abs(a - b) for a, b in zip(r.json()["iv"], flat["iv"])) < 2e-4      # flat curve = flat model
+    r = client.post("/v1/instant/rough-bergomi/curve", json={"T": 0.5, "curve_times": [0.125, 0.25], "curve_xi": [0.02, 0.06],
+                                                            "strikes": [0.9, 1.0, 1.1]}, headers=H(key))
+    assert r.status_code == 200 and len(r.json()["price"]) == 3

@@ -104,11 +104,23 @@ Treat fits with rho > 0 (typical for crypto and some commodities) as a smile par
 ## Instant rough Heston
 
 `POST /v1/instant/rough-heston` returns implied vols, prices and 95% error bars for rough Heston
-(H 0.05 to 0.45, lam 0.1 to 4, theta and V0 0.005 to 0.16, nu 0.05 to 1, rho -0.95 to 0.5, T 1 week to 2 years).
-It was trained on 16,384 parameter sets priced by the semi-closed-form characteristic function
+(H 0.03 to 0.45, lam 0.1 to 4, theta and V0 0.005 to 0.36, nu 0.05 to 1.5, rho -0.95 to 0.5, T 1 week to 2 years).
+Model v2 was trained on 16,384 parameter sets priced by the semi-closed-form characteristic function
 (El Euch and Rosenbaum; fractional Adams with a semi-implicit corrector, Lewis formula), using the exact
-time scaling lam, nu -> x T^(H+1/2), theta, V0 -> x T. On fresh parameter sets the median error was 0.014 vol points
-and 96.7% of true implied vols fell inside the 95% band.
+time scaling lam, nu -> x T^(H+1/2), theta, V0 -> x T. On 512 fresh parameter sets the median error was 0.019 vol points
+(p95 0.092) and 95.1% of true implied vols fell inside the 95% band. On the previous model's narrower range it scores
+0.012 vol points against the old model's 0.017, so the wider range came with better accuracy (a larger network).
+
+## Instant rough Bergomi with a forward-variance curve
+
+`POST /v1/instant/rough-bergomi/curve` takes a piecewise-constant forward-variance curve (`curve_times`, `curve_xi`)
+instead of one flat level. The curve is averaged onto 4 equal buckets of [0, T]; the model is the flat model at the
+same variance-swap level times a learnt correction exp(delta), where delta depends on the curve's shape through three
+orthonormal contrasts (slope, curvature, cubic) of log(xi_j / xi_bar). A flat curve gives the flat model exactly.
+The correction ensemble was trained on 8,192 Monte Carlo smiles with random curve shapes (bucket ratios up to about
+e^1.6 apart) and calibrated on 512 independent sets priced with 100,000 paths.
+
+{{CURVE_RESULTS}}
 
 ## Trust: edge flags and the Monte Carlo audit
 

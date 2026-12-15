@@ -81,8 +81,8 @@ def calibrate_curve(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, default_spread=
     fitted = _curve_from_levels(cal.mats, xis)
     X, *_ = cal._rows(best.x)
     fit = cal.sg.predict_grad(X)[0] + corr
-    rows = [{"T": float(cal.d.T[j] / c), "K": float(cal.d.K[j]), "iv_market": float(cal.d.iv[j] * sc),
-             "iv_model": float(fit[j] * sc), "curve_correction_vol_pts": float(corr[j] * sc * 100)}
+    rows = [{"T": float(cal.d.T[j] / c), "K": float(cal.d.K[j]), "iv": float(cal.d.iv[j] * sc),
+             "model_iv": float(fit[j] * sc), "curve_correction_vol_pts": float(corr[j] * sc * 100)}
             for j in range(len(fit))]
     out = {
         "params": {"H": float(H), "eta": float(eta_f * c ** H), "rho": float(rho)},
@@ -91,7 +91,7 @@ def calibrate_curve(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, default_spread=
         "exact_curve_pass": bool(exact),
         "max_curve_correction_vol_pts": float(np.max(np.abs(corr)) * sc * 100),
         "mc_stderr_vol_pts": None if mc_se is None else mc_se * sc * 100,
-        "n_used": int(cal.used.sum()), "n_quotes": int(len(d.T)), "time_scale": c,
+        "n_used": int(cal.used.sum()), "n_quotes_used": int(cal.used.sum()), "n_quotes": int(len(d.T)), "time_scale": c,
         "quotes": rows, "warnings": warnings, "fit_seconds": time.perf_counter() - t0,
     }
     if free:

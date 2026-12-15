@@ -3,7 +3,7 @@
 iv(curve) = iv_flat(xibar) * exp(delta), where xibar = (1/T) int_0^T xi0 (same variance-swap level) and
 delta is learnt by a small ensemble from Monte Carlo with 4-bucket curves.  Curve features: orthonormal
 DCT contrasts (slope, curvature, cubic) of log(xi_j / xibar) over the 4 buckets (Gemini G20 suggestion),
-so a flat curve gives delta = 0 by construction of the inputs and the flat model is nested.
+and delta(x, C) - delta(x, 0) is used, so a flat curve gives the flat model exactly.
 """
 from __future__ import annotations
 
@@ -54,14 +54,19 @@ class CurveSurrogate:
         """(mean iv, combined spread) for raw rows (H, eta, rho, xibar, T, z) and contrasts C (n, 3)."""
         m0, s0 = self.base.predict_rows(X)
         S = features(X, C, self.base)
+        S0 = S.copy()
+        S0[:, 5:] = 0.0
         outs = []
         for net in self.layers:
-            h = S
-            for i, (W, b) in enumerate(net):
-                h = h @ W + b
-                if i < len(net) - 1:
-                    h = _silu(h)
-            outs.append(h[:, 0].astype(np.float64))
+            # delta(x, C) - delta(x, 0): a flat curve reproduces the flat model exactly
+            hh = []
+            for h in (S, S0):
+                for i, (W, b) in enumerate(net):
+                    h = h @ W + b
+                    if i < len(net) - 1:
+                        h = _silu(h)
+                hh.append(h[:, 0].astype(np.float64))
+            outs.append(hh[0] - hh[1])
         o = np.stack(outs)
         m = m0 * np.exp(o.mean(0))
         return m, s0 + m * o.std(0)
