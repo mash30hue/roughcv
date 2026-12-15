@@ -30,6 +30,8 @@ from roughcv.rough_heston_cf import rough_heston_prices  # noqa: E402
 # raw parameter box (annualised); T log-uniform in [1 week, 2 years]
 BOX = {"H": (0.05, 0.45), "lam": (0.1, 4.0), "theta": (0.005, 0.16), "nu": (0.05, 1.0),
        "rho": (-0.95, 0.5), "V0": (0.005, 0.16)}
+if os.environ.get("RH_VER") == "2":   # v2: rougher and crypto-level variance, as the rough Bergomi v4 model
+    BOX.update(H=(0.03, 0.45), theta=(0.005, 0.36), V0=(0.005, 0.36), nu=(0.05, 1.5))
 T_LO, T_HI = 1.0 / 52, 2.0
 Z = np.linspace(-3.0, 3.0, 15)
 MIN_PRICE = 1e-7   # out-of-the-money prices below this are dropped (quadrature error level)

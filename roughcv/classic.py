@@ -57,6 +57,61 @@ def heston_iv(F, K, T, kappa, theta, sigma, rho, v0, fast=False):
     return black_iv(p, F, K, T, 1.0, np.where(otm, "put", "call"))
 
 
+def heston_iv_jac(F, K, T, kappa, theta, sigma, rho, v0, fast=False):
+    """Implied vols and their analytic Jacobian d iv / d(kappa, theta, sigma, rho, v0).
+
+    Differentiates the little-trap characteristic function through the Lewis quadrature (drafted by
+    Gemini G21, checked by Claude) and divides by Black vega."""
+    K = np.atleast_1d(np.asarray(K, dtype=float))
+    iv = heston_iv(F, K, T, kappa, theta, sigma, rho, v0, fast=fast)
+    s = math.sqrt(max(v0, theta, 1e-4) * T)
+    u_max = min(max(40.0 / s, 50.0), 2000.0)
+    x, w = _GL_FAST if fast else _GL
+    u, w = 0.5 * u_max * (x + 1.0), 0.5 * u_max * w
+    z = u - 0.5j
+    iz = 1j * z
+    z2 = z * z + iz
+    s2 = sigma * sigma
+    beta = kappa - iz * rho * sigma
+    d = np.sqrt(beta * beta + s2 * z2)
+    bm, bp = beta - d, beta + d
+    g = bm / bp
+    e = np.exp(-d * T)
+    ome, omg, omge = 1.0 - e, 1.0 - g, 1.0 - g * e
+    A = bm * T - 2.0 * np.log(omge / omg)
+    B = bm * ome / omge
+    phi = np.exp(kappa * theta / s2 * A + v0 * B / s2)
+
+    def dAB(db, dd):
+        dbm = db - dd
+        dg = 2.0 * (d * db - beta * dd) / (bp * bp)
+        de = -T * e * dd
+        dA = dbm * T - 2.0 * (dg * ome / (omge * omg) - g * de / omge)
+        dB = dbm * ome / omge + bm * (-omg * de + e * ome * dg) / (omge * omge)
+        return dA, dB
+
+    dA_k, dB_k = dAB(1.0, beta / d)
+    db_s = -iz * rho
+    dA_s, dB_s = dAB(db_s, (beta * db_s + sigma * z2) / d)
+    db_r = -iz * sigma
+    dA_r, dB_r = dAB(db_r, beta * db_r / d)
+    dlog = np.column_stack([
+        theta / s2 * (A + kappa * dA_k) + v0 / s2 * dB_k,
+        kappa / s2 * A,
+        kappa * theta / s2 * (dA_s - 2.0 * A / sigma) + v0 / s2 * (dB_s - 2.0 * B / sigma),
+        kappa * theta / s2 * dA_r + v0 / s2 * dB_r,
+        B / s2,
+    ])
+    k = np.log(F / K)
+    dprice = -(np.sqrt(F * K)[:, None] / math.pi) * np.real(
+        np.exp(1j * np.outer(k, u)) @ ((phi * w / (u * u + 0.25))[:, None] * dlog))
+    tv = iv * math.sqrt(T)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vega = F * math.sqrt(T) * np.exp(-0.5 * (k / tv + 0.5 * tv) ** 2) / math.sqrt(2 * math.pi)
+        J = np.where(vega[:, None] > 0, dprice / vega[:, None], np.nan)
+    return iv, J
+
+
 # ---------------------------------------------------------------- SABR
 SABR_BOX = {"alpha": (1e-4, 5.0), "rho": (-0.999, 0.999), "nu": (1e-4, 10.0)}
 
@@ -85,11 +140,12 @@ def black_price(F, K, T, iv, df=1.0, kind="call"):
 
 
 # ---------------------------------------------------------------- calibration
-def _fit(resid, x0s, lo, hi, good_enough=None):
+def _fit(resid, x0s, lo, hi, good_enough=None, jac="2-point"):
     """Least squares from several starts; stops early once a start reaches cost <= good_enough."""
     best = None
     for x0 in x0s:
-        r = least_squares(resid, np.clip(x0, lo + 1e-9, hi - 1e-9), bounds=(lo, hi), x_scale="jac", max_nfev=400)
+        r = least_squares(resid, np.clip(x0, lo + 1e-9, hi - 1e-9), jac=jac, bounds=(lo, hi), x_scale="jac",
+                          max_nfev=400)
         if best is None or r.cost < best.cost:
             best = r
         if good_enough is not None and best.cost <= good_enough:
@@ -147,16 +203,25 @@ def calibrate_heston(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, default_spread
         m = model(x, fast=True)
         return np.where(np.isfinite(m), (m - d.iv) / d.spread, 50.0)
 
+    def jac_of(fast):
+        def jac(x):                     # analytic: one pass instead of 5 finite-difference repricings
+            J = np.zeros((len(d.iv), 5))
+            for t, idx in groups:
+                _, Jt = heston_iv_jac(d.F[idx][0], d.K[idx], t, *x, fast=fast)
+                J[idx] = np.nan_to_num(Jt)
+            return J / d.spread[:, None]
+        return jac
+
     names = list(HESTON_BOX)
     lo, hi = np.array([b[0] for b in HESTON_BOX.values()]), np.array([b[1] for b in HESTON_BOX.values()])
     atm = float(np.median(d.iv)) ** 2
     starts = [np.array([k, atm, s, rh, atm]) for k, s, rh in ((1.5, 0.5, -0.6), (4.0, 1.0, -0.3), (0.5, 0.3, 0.0))]
-    best, se, chi2r = _fit(resid, starts, lo, hi, good_enough=0.5 * len(d.iv))   # chi2 per quote <= 1
+    best, se, chi2r = _fit(resid, starts, lo, hi, good_enough=0.5 * len(d.iv), jac=jac_of(True))   # chi2 per quote <= 1
 
     def resid_full(x):
         m = model(x)
         return np.where(np.isfinite(m), (m - d.iv) / d.spread, 50.0)
-    best, se, chi2r = _fit(resid_full, [best.x], lo, hi)   # short polish with the full 256-node quadrature
+    best, se, chi2r = _fit(resid_full, [best.x], lo, hi, jac=jac_of(False))   # short polish with the full 256-node quadrature
     x = best.x
     feller = 2 * x[0] * x[1] - x[2] ** 2
     extra = {"feller_satisfied": bool(feller >= 0)} if len(groups) > 1 else {
