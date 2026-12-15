@@ -242,6 +242,20 @@ _surrogate()  # load the weights at startup so the first request is not slowed d
 INSTANT_COST_PER_STRIKE = 1_000  # path-step units; ~1/1000 of a small Monte Carlo run
 
 
+def _near_edge(sg, req) -> list[str]:
+    """Inputs within 3% of an edge of the trained box (or strikes in the outer 10% of the z range)."""
+    out = []
+    for name, v, (lo, hi) in zip(("H", "eta", "rho", "xi"), (req.H, req.eta, req.rho, req.xi), sg.box):
+        if min(v - lo, hi - v) < 0.03 * (hi - lo):
+            out.append(name)
+    zlo, zhi = sg.z_range
+    F = req.S0 * math.exp(req.r * req.T)
+    z = np.log(np.asarray(req.strikes) / F) / math.sqrt(req.xi * req.T)
+    if np.any(z < zlo + 0.1 * (zhi - zlo)) or np.any(z > zhi - 0.1 * (zhi - zlo)):
+        out.append("strike")
+    return out
+
+
 @app.post("/v1/instant/rough-bergomi")
 def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
     """Neural surrogate of the rough Bergomi Monte Carlo engine: implied vols and prices in
@@ -257,6 +271,10 @@ def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
         raise HTTPException(422, str(e) + " (/v1/price/rough-bergomi)")
     keys.charge(info["key_hash"], cost)
     res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
+    edge = _near_edge(_surrogate(), req)
+    if edge:
+        res["near_edge"] = edge
+        res["advice"] = "close to the edge of the trained range: confirm with POST /v1/audit/rough-bergomi"
     return {"model": "rbergomi-surrogate-v3", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
             "path_steps": cost}
 
@@ -383,6 +401,22 @@ def calibrate_rough_bergomi_bayes(req: BayesRequest, info: dict = Depends(auth))
     try:
         out = posterior([qq.model_dump() for qq in req.quotes], S0=req.S0, r=req.r, q=req.q, forwards=req.forwards,
                         n_steps=req.n_steps, burn=req.n_steps // 4)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    keys.charge(info["key_hash"], cost)
+    return {**out, "path_steps": cost}
+
+
+@app.post("/v1/audit/rough-bergomi")
+def audit_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
+    """Check the instant model against exact Monte Carlo (the scheme it was trained on, 20,000 paths) at your
+    parameters and strikes. Returns both implied vols, the difference, and a pass/fail verdict per strike."""
+    from roughcv.audit import audit
+    if len(req.strikes) > 20:
+        raise HTTPException(422, "at most 20 strikes per audit")
+    cost = meter(info, 20_000, 256)
+    try:
+        out = audit(_surrogate(), req.H, req.eta, req.rho, req.xi, req.T, req.strikes, S0=req.S0, r=req.r)
     except ValueError as e:
         raise HTTPException(422, str(e))
     keys.charge(info["key_hash"], cost)

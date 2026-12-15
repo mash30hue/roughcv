@@ -199,3 +199,12 @@ def test_heston_and_sabr(key):
     r = client.post("/v1/calibrate/sabr", json={"quotes": q}, headers=H(key))
     p = r.json()["maturities"]["1"]["params"]
     assert abs(p["alpha"] - 0.2) < 1e-4 and abs(p["rho"] + 0.3) < 1e-3 and abs(p["nu"] - 0.6) < 1e-3
+
+
+def test_audit_and_edge_flag(key):
+    r = client.post("/v1/audit/rough-bergomi", json={"T": 0.5, "strikes": [0.9, 1.0, 1.1]}, headers=H(key))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert len(d["iv_mc"]) == 3 and max(abs(x) for x in d["diff_vol_pts"]) < 0.5
+    r = client.post("/v1/instant/rough-bergomi", json={"rho": -0.94, "strikes": [1.0]}, headers=H(key))
+    assert "rho" in r.json().get("near_edge", [])

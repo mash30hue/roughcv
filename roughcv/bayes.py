@@ -64,6 +64,9 @@ def posterior(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, n_steps=4000, burn=10
     nat[:, 3] *= c
     names = ("H", "eta", "rho", "xi")
     qs = np.quantile(nat, [0.05, 0.5, 0.95], axis=0)
+    # untempered intervals (quote noise + surrogate error only, no allowance for misfit): under the Gaussian
+    # approximation the tempered posterior is the untempered one widened by sqrt(temperature)
+    qs_u = qs[1] + (qs[[0, 2]] - qs[1]) / math.sqrt(temp)
     keep = nat[np.linspace(0, len(nat) - 1, n_keep).astype(int)]
     # posterior-predictive smile bands on the used quotes (market clock)
     d = cal.d
@@ -82,6 +85,7 @@ def posterior(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, n_steps=4000, burn=10
     return {
         "params_median": {k: float(v) for k, v in zip(names, qs[1])},
         "params_90": {k: [float(a), float(b)] for k, a, b in zip(names, qs[0], qs[2])},
+        "params_90_untempered": {k: [float(a), float(b)] for k, a, b in zip(names, qs_u[0], qs_u[1])},
         "corr": np.corrcoef(nat.T).round(3).tolist(), "corr_order": list(names),
         "draws": [{k: float(v) for k, v in zip(names, th)} for th in keep],
         "smile_band90": [{"T": float(t), "K": float(k), "iv": float(iv * sc), "iv_05": float(b0), "iv_50": float(b1),

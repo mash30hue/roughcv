@@ -109,3 +109,12 @@ It was trained on 16,384 parameter sets priced by the semi-closed-form character
 (El Euch and Rosenbaum; fractional Adams with a semi-implicit corrector, Lewis formula), using the exact
 time scaling lam, nu -> x T^(H+1/2), theta, V0 -> x T. On fresh parameter sets the median error was 0.014 vol points
 and 96.7% of true implied vols fell inside the 95% band.
+
+## Trust: edge flags and the Monte Carlo audit
+
+Every instant response near the edge of the trained range (any parameter within 3% of its bound, or a strike in the
+outer 10% of the trained moneyness range) carries `near_edge` and an `advice` field. `POST /v1/audit/rough-bergomi`
+takes the same request and re-prices it with the exact simulation scheme the model was trained on (20,000 paths,
+conditional Monte Carlo with a control variate) in about a second, returning both implied vols, the difference and a
+per-strike verdict. The tolerance is the model's 95% band, the Monte Carlo error and a 0.1 vol pt allowance for the
+training labels' discretisation spread.
