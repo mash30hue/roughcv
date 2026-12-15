@@ -64,6 +64,31 @@ pre{margin:0;padding:12px 14px;background:var(--bg);border:1px solid var(--borde
 .empty-state{padding:36px 16px;text-align:center;color:var(--muted);font-family:var(--font-mono);font-size:.84rem;border:1px dashed var(--border);border-radius:6px}
 @media (max-width:900px){.workbench{grid-template-columns:minmax(0,1fr)}}
 .workbench>*{min-width:0}
+#fx-result{min-width:0}.rfx-wrap{background:#0b0d10;border:1px solid #21262d;border-radius:8px;color:#e6edf3;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:12px 0;overflow:hidden;width:100%;box-sizing:border-box}
+.rfx-head{align-items:center;background:#12161c;border-bottom:1px solid #21262d;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:8px 12px}
+.rfx-title{color:#e6edf3;font-size:12px;font-weight:600}
+.rfx-btn{background:#0b0d10;border:1px solid #21262d;border-radius:5px;color:#58a6ff;cursor:pointer;font:inherit;font-size:11px;padding:3px 10px}.rfx-btn:hover{border-color:#58a6ff}
+.rfx-canvas{background:#12161c;display:block;width:100%}
+.rfx-intervals{background:#0b0d10;border-top:1px solid #21262d;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));padding:8px 12px}
+.rfx-iv-card{background:#12161c;border:1px solid #21262d;border-radius:5px;padding:6px 8px}
+.rfx-iv-head{display:flex;font-size:11px;justify-content:space-between;margin-bottom:5px}.rfx-iv-name{color:#8b949e}.rfx-iv-val{color:#e6edf3;font-weight:600}
+.rfx-iv-track{background:#0b0d10;border-radius:3px;height:6px;position:relative}
+.rfx-iv-fill{background:rgba(163,113,247,.55);border-radius:3px;height:100%;position:absolute}
+.rfx-iv-mark{background:#e6edf3;height:10px;position:absolute;top:-2px;transform:translateX(-50%);width:2px}
+.rfx-iv-sub{color:#8b949e;font-size:10px;margin-top:4px}
+.rfx-caption{background:#0b0d10;border-top:1px solid #21262d;color:#8b949e;font-size:11.5px;line-height:1.45;padding:8px 12px;word-break:break-word}
+.rfx2{background:#12161c;border:1px solid #21262d;border-radius:8px;padding:12px;margin-top:12px;color:#e6edf3;font:12px/1.4 ui-monospace,Menlo,monospace;box-sizing:border-box}
+.rfx2-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.rfx2-title{font-weight:600;color:#e6edf3;margin-right:auto}
+.rfx2-ctrls{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.rfx2-btn,.rfx2-tab{background:#0b0d10;color:#8b949e;border:1px solid #21262d;border-radius:5px;padding:3px 8px;font:11px ui-monospace,Menlo,monospace;cursor:pointer}
+.rfx2-btn:hover,.rfx2-tab:hover{color:#e6edf3;border-color:#58a6ff}
+.rfx2-tab.active{background:rgba(88,166,255,.16);color:#58a6ff;border-color:#58a6ff}
+.rfx2-cv{display:block;width:100%;border-radius:4px;background:#0b0d10}
+.rfx2-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.rfx2-sub{flex:1 1 148px;min-width:140px;background:#0b0d10;border:1px solid #21262d;border-radius:6px;padding:6px;box-sizing:border-box}
+.rfx2-list,.rfx2-cap{margin-top:7px;color:#8b949e;font-size:11px;line-height:1.45;word-break:break-word}
+@media(max-width:400px){.rfx2{padding:10px}.rfx2-sub{flex:1 1 136px;min-width:130px}}
 </style>
 </head>
 <body>
@@ -155,6 +180,13 @@ const ENDPOINTS = [
     ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5]]},
   {name: "Bayesian calibration (AI model)", method: "POST", path: "/v1/calibrate/rough-bergomi/bayes", needsKey: true, fields: [
     ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 92.5, iv: 0.2181}, {T: 0.5, K: 100, iv: 0.1898}, {T: 0.5, K: 107.5, iv: 0.1643}, {T: 0.5, K: 115, iv: 0.1463}, {T: 1.0, K: 80, iv: 0.2464}, {T: 1.0, K: 90, iv: 0.2155}, {T: 1.0, K: 100, iv: 0.1869}, {T: 1.0, K: 110, iv: 0.1614}, {T: 1.0, K: 120, iv: 0.1435}])],
+    ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5]]},
+  {name: "Audit AI vs exact Monte Carlo", method: "POST", path: "/v1/audit/rough-bergomi", needsKey: true, fields: [
+    ["H", "H", "num", 0.1, 0.04, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 3, 0.05], ["rho", "rho", "num", -0.9, -0.95, 0.5, 0.01],
+    ["xi", "xi", "num", 0.04, 0.01, 0.16, 0.005], ["T", "T", "num", 0.5, 0.02, 2, 0.01], ["S0", "S0", "num", 1], ["r", "r", "num", 0, -0.1, 0.5],
+    ["strikes", "strikes", "list", "0.85,0.9,0.95,1,1.05,1.1,1.15"]]},
+  {name: "Calibrate forward-variance curve", method: "POST", path: "/v1/calibrate/rough-bergomi/curve", needsKey: true, fields: [
+    ["quotes", "quotes (T, K and iv or price)", "matrix", JSON.stringify([{T: 0.25, K: 90, iv: 0.2427}, {T: 0.25, K: 95, iv: 0.2172}, {T: 0.25, K: 100, iv: 0.1925}, {T: 0.25, K: 105, iv: 0.1696}, {T: 0.25, K: 110, iv: 0.1519}, {T: 0.5, K: 85, iv: 0.2478}, {T: 0.5, K: 95, iv: 0.2120}, {T: 0.5, K: 100, iv: 0.1960}, {T: 0.5, K: 105, iv: 0.1810}, {T: 0.5, K: 115, iv: 0.1560}])],
     ["S0", "S0", "num", 100], ["r", "r", "num", 0.03, -0.1, 0.5], ["q", "dividend yield q", "num", 0, -0.1, 0.5]]},
   {name: "My usage", method: "GET", path: "/v1/usage", needsKey: true, fields: []}
 ];
@@ -344,6 +376,8 @@ function run() {
         const pth = ENDPOINTS[cur].path;
         if (cur === 0 || pth === "/v1/instant/rough-heston" || pth === "/v1/instant/heston" || pth === "/v1/instant/sabr") renderInstant(data, body, net); else if (pth === "/v1/usage") renderUsage(data);
         else if (pth.indexOf("/greeks") > 0) renderGreeks(data); else if (pth.indexOf("/bayes") > 0) renderBayes(data); else if (pth.indexOf("/calibrate/") > 0) renderCalib(data); else renderMC(data, body);
+        const fxHost = document.createElement("div"); fxHost.id = "fx-result"; tabResults.prepend(fxHost);
+        document.dispatchEvent(new CustomEvent("roughcv:result", {detail: {path: activePath(), body: body, data: data, host: fxHost}}));
       });
     })
     .catch(function (err) { showError("Network error: " + err.message + " (the free server may be waking up; try again in a minute)"); statusLine.textContent = "Network error"; })
@@ -500,10 +534,10 @@ function renderBayes(d) {
 function renderCalib(d) {
   tabResults.textContent = "";
   const p = d.params, e = d.stderr, cards = document.createElement("div"); cards.className = "cards";
-  if (p.eta === undefined) {   // Heston / rough Heston: generic parameter cards
+  if (p.eta === undefined || !e) {   // Heston / rough Heston / forward-curve fit: generic parameter cards
     Object.keys(p).forEach(function (k) { cards.appendChild(card(k, Number(p[k]).toFixed(4), e && e[k] != null ? "± " + Number(e[k]).toFixed(4) : "")); });
     cards.appendChild(card("Fit RMSE", Number(d.rmse_vol_pts).toFixed(3) + " vol pts", d.n_quotes_used + " quotes"));
-    cards.appendChild(card("Fit time", Math.round(d.fit_ms) + " ms", ""));
+    cards.appendChild(card("Fit time", Math.round(d.fit_ms != null ? d.fit_ms : 1000 * (d.fit_seconds || 0)) + " ms", ""));
     tabResults.appendChild(cards);
     if (d.warnings && d.warnings.length) { const w = document.createElement("div"); w.className = "alert visible"; w.style.display = "block"; w.style.marginBottom = "12px"; w.textContent = "Warnings: " + d.warnings.join("; "); tabResults.appendChild(w); }
     tabResults.appendChild(simpleTable(["T", "K", "market vol %", "model vol %", "residual (vol pts)", "note"],
@@ -542,5 +576,7 @@ function renderUsage(d) {
 })();
 })();
 </script>
+<script src="/result_fx.js" defer></script>
+<script src="/result_fx2.js" defer></script>
 </body>
 </html>

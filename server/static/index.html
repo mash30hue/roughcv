@@ -109,7 +109,52 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 .plan{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:18px}.plan.featured{border-color:rgba(88,166,255,.55)}
 .plan .price{font-family:var(--font-mono);font-size:1.15rem;margin:4px 0 10px}.plan ul{margin:0;padding-left:18px;color:var(--muted);font-size:.9rem}.plan li{margin-bottom:6px}
 .cta{margin-top:20px;padding:16px 18px;border:1px solid var(--border-strong);border-radius:8px;background:var(--panel-alt)}
+.rs-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:20px}.rs-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:18px;font-size:.92rem;transition:border-color .2s,transform .2s}.rs-card:hover{border-color:rgba(88,166,255,.55);transform:translateY(-2px)}.rs-card p{margin:0 0 9px}.rs-card b{color:var(--accent);font-family:var(--font-mono);font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;margin-right:4px}.rs-status{font-family:var(--font-mono);font-size:.78rem;color:var(--muted)}.rs-flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:22px;font-family:var(--font-mono);font-size:.8rem}.rs-flow span{background:var(--panel-alt);border:1px solid var(--border-strong);border-radius:4px;padding:6px 10px}.rs-flow i{color:var(--accent);font-style:normal}@media (max-width:860px){.rs-grid{grid-template-columns:1fr}}
+#fx-tape{width:100%;overflow:hidden;background:var(--panel);border-bottom:1px solid var(--border);font:12px/1 var(--font-mono);color:var(--text);min-height:33px}
+.fx-tape-track{display:flex;width:max-content;animation:fx-scroll 45s linear infinite}#fx-tape:hover .fx-tape-track{animation-play-state:paused}
+.fx-tape-group{display:flex}.fx-tape-item{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-right:1px solid var(--border);white-space:nowrap}
+.fx-tape-name{font-weight:600}.fx-tape-spot{transition:color .25s}.fx-tape-vol{color:var(--accent)}.fx-tape-h{color:var(--muted)}.fx-spark{display:block;flex-shrink:0}
+.fx-up{color:#3fb950!important}.fx-down{color:#f85149!important}@keyframes fx-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+#fx-flow,#fx-surface{background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;font-family:var(--font-mono)}
+.fx-canvas{display:block;width:100%}.fx-surface-canvas{cursor:grab;touch-action:none}.fx-surface-canvas:active{cursor:grabbing}
+.fx-flow-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px}
+.fx-flow-toggles,.fx-flow-hud{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.fx-btn{background:var(--bg);color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:3px 9px;font:600 11px/1.3 var(--font-mono);cursor:pointer}
+.fx-btn[aria-pressed="true"]{color:var(--text);border-color:var(--accent);background:rgba(88,166,255,.14)}
+.fx-hud-inst{color:var(--accent);font-weight:600}.fx-hud-price{font-weight:600}.fx-hud-muted{color:var(--muted)}
+.fx-vol-bar{display:inline-flex;width:56px;height:6px;background:var(--border);border-radius:3px;overflow:hidden}.fx-vol-buy{background:#3fb950}.fx-vol-sell{background:#f85149}
+.fx-dvol{display:inline-flex;align-items:center;gap:5px;color:#d29922}.fx-pulse-dot{width:7px;height:7px;border-radius:50%;background:#d29922;animation:fx-pulse 1.8s ease-in-out infinite}
+@keyframes fx-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+.fx-surface-cap{margin:0;padding:7px 10px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+.fx-live-head{display:flex;align-items:center;gap:8px;margin:28px 0 10px;font-family:var(--font-mono);font-size:.8rem;color:var(--muted)}.fx-live-head b{color:#f85149;animation:fx-pulse 1.8s ease-in-out infinite}
+@media (max-width:480px){.fx-flow-bar{font-size:11px;padding:6px 8px}.fx-vol-bar{width:42px}.fx-tape-item{padding:6px 10px;gap:6px}}
+@media (prefers-reduced-motion:reduce){#fx-tape{overflow-x:auto}.fx-tape-track{animation:none}.fx-tape-group[aria-hidden="true"]{display:none}.fx-pulse-dot,.fx-live-head b{animation:none}}
 @media (max-width:860px){.live-grid,.plans{grid-template-columns:1fr}}
+#fx-result{min-width:0}.rfx-wrap{background:#0b0d10;border:1px solid #21262d;border-radius:8px;color:#e6edf3;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:12px 0;overflow:hidden;width:100%;box-sizing:border-box}
+.rfx-head{align-items:center;background:#12161c;border-bottom:1px solid #21262d;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:8px 12px}
+.rfx-title{color:#e6edf3;font-size:12px;font-weight:600}
+.rfx-btn{background:#0b0d10;border:1px solid #21262d;border-radius:5px;color:#58a6ff;cursor:pointer;font:inherit;font-size:11px;padding:3px 10px}.rfx-btn:hover{border-color:#58a6ff}
+.rfx-canvas{background:#12161c;display:block;width:100%}
+.rfx-intervals{background:#0b0d10;border-top:1px solid #21262d;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));padding:8px 12px}
+.rfx-iv-card{background:#12161c;border:1px solid #21262d;border-radius:5px;padding:6px 8px}
+.rfx-iv-head{display:flex;font-size:11px;justify-content:space-between;margin-bottom:5px}.rfx-iv-name{color:#8b949e}.rfx-iv-val{color:#e6edf3;font-weight:600}
+.rfx-iv-track{background:#0b0d10;border-radius:3px;height:6px;position:relative}
+.rfx-iv-fill{background:rgba(163,113,247,.55);border-radius:3px;height:100%;position:absolute}
+.rfx-iv-mark{background:#e6edf3;height:10px;position:absolute;top:-2px;transform:translateX(-50%);width:2px}
+.rfx-iv-sub{color:#8b949e;font-size:10px;margin-top:4px}
+.rfx-caption{background:#0b0d10;border-top:1px solid #21262d;color:#8b949e;font-size:11.5px;line-height:1.45;padding:8px 12px;word-break:break-word}
+.rfx2{background:#12161c;border:1px solid #21262d;border-radius:8px;padding:12px;margin-top:12px;color:#e6edf3;font:12px/1.4 ui-monospace,Menlo,monospace;box-sizing:border-box}
+.rfx2-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.rfx2-title{font-weight:600;color:#e6edf3;margin-right:auto}
+.rfx2-ctrls{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.rfx2-btn,.rfx2-tab{background:#0b0d10;color:#8b949e;border:1px solid #21262d;border-radius:5px;padding:3px 8px;font:11px ui-monospace,Menlo,monospace;cursor:pointer}
+.rfx2-btn:hover,.rfx2-tab:hover{color:#e6edf3;border-color:#58a6ff}
+.rfx2-tab.active{background:rgba(88,166,255,.16);color:#58a6ff;border-color:#58a6ff}
+.rfx2-cv{display:block;width:100%;border-radius:4px;background:#0b0d10}
+.rfx2-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.rfx2-sub{flex:1 1 148px;min-width:140px;background:#0b0d10;border:1px solid #21262d;border-radius:6px;padding:6px;box-sizing:border-box}
+.rfx2-list,.rfx2-cap{margin-top:7px;color:#8b949e;font-size:11px;line-height:1.45;word-break:break-word}
+@media(max-width:400px){.rfx2{padding:10px}.rfx2-sub{flex:1 1 136px;min-width:130px}}
 </style>
 </head>
 <body>
@@ -123,11 +168,13 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <a href="/docs">API</a>
 <a href="/benchmarks">Benchmarks</a>
 <a href="#pricing">Pricing</a>
+<a href="#research">Research</a>
 <a href="#papers">Papers</a>
 <a href="https://github.com/mash30hue/roughcv" rel="noopener">GitHub</a>
 </nav>
 </div>
 </header>
+<div id="fx-tape" aria-label="Market ticker: spot, at-the-money implied vol and fitted roughness H"></div>
 
 <main>
 <section class="hero">
@@ -150,6 +197,8 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <div class="stat"><b>1,200x</b><span>fewer paths, Heston far out of the money</span></div>
 <div class="stat"><b>56x</b><span>fewer paths, American options, with a guaranteed price range</span></div>
 </div>
+<div class="fx-live-head"><b>&#9679;</b> LIVE: every BTC and ETH perpetual trade on Deribit as it prints, sized by notional, with the DVOL implied-vol index</div>
+<div id="fx-flow"></div>
 <p class="muted" style="margin-top:12px;font-size:.85rem">Path counts are variance ratios; wall-clock gains are smaller because control variates cost time. Every number, worst cases included, is on the <a href="/benchmarks">benchmarks page</a>, checked against QuantLib.</p>
 </div>
 </section>
@@ -166,6 +215,8 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <svg id="smile-svg" class="smile-svg" viewBox="0 0 680 360" role="img" aria-label="Rough Bergomi implied volatility smile with 95% band"></svg>
 </div>
 <div id="demo-alert" class="alert-box" role="alert"></div>
+<div class="fx-live-head" style="margin-top:16px">3D: the same AI model across 7 maturities, recomputed when you move a slider. Drag to rotate.</div>
+<div id="fx-result"></div>
 <div class="chart-footer">
 <span id="demo-status" aria-live="polite">Precomputed default: H 0.1, eta 1.9, rho -0.9, xi 0.04, T 0.5</span>
 <a id="open-playground-link" href="/playground?H=0.1&amp;eta=1.9&amp;rho=-0.9&amp;xi=0.04&amp;T=0.5">Open in playground &rarr;</a>
@@ -184,6 +235,8 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <div class="panel"><svg id="live-svg" class="smile-svg" viewBox="0 0 680 380" role="img" aria-label="Market implied vols and fitted rough Bergomi smiles"></svg><div class="legend" id="live-legend"></div></div>
 <div class="panel"><h3 id="live-title">Loading&hellip;</h3><table class="ptable"><tbody id="live-params"></tbody></table><p class="muted" id="live-meta" style="margin-top:12px;font-size:.8rem"></p></div>
 </div>
+<div class="fx-live-head">Implied-vol surface of the fitted model, all maturities, with market quotes as dots</div>
+<div id="fx-surface"></div>
 <details style="margin-top:16px"><summary>Calibrate to your own quotes (API)</summary><pre>import httpx
 quotes = [{"T": 0.25, "K": 95.0, "iv": 0.231}, {"T": 0.25, "K": 100.0, "iv": 0.205},
           {"T": 1.0, "K": 90.0, "iv": 0.236},  {"T": 1.0, "K": 110.0, "iv": 0.181}]  # or "price" + "kind"
@@ -254,6 +307,46 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])</pre>
 </div>
 </section>
 
+<section id="research">
+<div class="wrap">
+<h2>From research to product: what each paper put into roughcv</h2>
+<p class="muted">roughcv is not a wrapper around textbook methods. Every engine on this site comes out of a paper with a proof or a measured result behind it, and each one answers a cost problem quant desks actually have. The common idea: variance reduction is projection, and each paper adds a better basis, sampler or model to project onto.</p>
+<div class="rs-grid">
+<article class="rs-card">
+<h3>Signature control variates under rough volatility</h3>
+<p class="rs-status">Under review at Finance and Stochastics</p>
+<p><b>Research.</b> Proves exactly how fast path-signature control variates cut Monte Carlo variance under rough Bergomi: a universal roughness penalty of order N<sup>-4H</sup>, and Volterra-state features that remove it.</p>
+<p><b>In roughcv.</b> Signature, hedge and Volterra-adapted control variates for any rough-vol payoff; the same Monte Carlo engine generates the training data for the instant AI model.</p>
+<p><b>On a desk.</b> Rough-vol exotics, cliquets and VIX-style products priced with far fewer paths, and model risk checks with honest error bars.</p>
+</article>
+<article class="rs-card">
+<h3>Spectral variance reduction under Heston</h3>
+<p class="rs-status">SSRN 7774878</p>
+<p><b>Research.</b> Spectral control variates plus importance sampling for Heston, with the variance split into what can and cannot be removed.</p>
+<p><b>In roughcv.</b> Automatic choice between control variate and importance sampling; up to 1,200x fewer paths far out of the money, plus exact Heston and SABR pricers and calibration.</p>
+<p><b>On a desk.</b> Deep out-of-the-money options, tail risk and stress scenarios, where plain Monte Carlo wastes almost every path.</p>
+</article>
+<article class="rs-card">
+<h3>Neural spectral dimension and American options</h3>
+<p class="rs-status"><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7812498">SSRN 7812498</a></p>
+<p><b>Research.</b> Links roughness to the effective dimension of the variance-reduction problem and splits American option variance into irreducible, boundary and removable parts; neural control variates target the removable part.</p>
+<p><b>In roughcv.</b> Stopped neural control variates for American options (up to 56x fewer paths) with an Andersen-Broadie upper bound, so every price comes as a guaranteed range.</p>
+<p><b>On a desk.</b> American and Bermudan options, early-exercise features in structured products, and audit-ready price bounds.</p>
+</article>
+<article class="rs-card">
+<h3>Limit order book dynamics with Hawkes processes</h3>
+<p class="rs-status"><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=5903882">SSRN 5903882</a></p>
+<p><b>Research.</b> Self-exciting Hawkes models of order flow, and the estimators that make them usable on real book data.</p>
+<p><b>In roughcv.</b> A vectorised Hawkes simulator and control variates for order-flow functionals (hundreds of times less variance), the same kind of flow shown live on this page.</p>
+<p><b>On a desk.</b> Execution cost and market-impact estimates, market-making inventory risk and intraday liquidity stress.</p>
+</article>
+</div>
+<div class="rs-flow" aria-label="How the research becomes the product">
+<span>Papers: proofs and rates</span><i>&rarr;</i><span>Monte Carlo engines with control variates</span><i>&rarr;</i><span>Clean training data</span><i>&rarr;</i><span>Instant AI pricer with 95% bands</span><i>&rarr;</i><span>Live calibration to world markets every hour</span>
+</div>
+</div>
+</section>
+
 <section id="papers">
 <div class="wrap">
 <h2>Research and author</h2>
@@ -261,7 +354,7 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])</pre>
 <ul class="paper-list">
 <li><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=5903882" rel="noopener">Limit Order Book Dynamics with Hawkes Processes</a> <span class="muted">(SSRN)</span></li>
 <li><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7774878" rel="noopener">Spectral Variance Reduction for Monte Carlo Simulation under Heston</a> <span class="muted">(SSRN)</span></li>
-<li>Signature Control Variates under Rough Volatility: Sharp Rates, a Roughness Penalty, and How to Remove It <span class="muted">(working paper)</span></li>
+<li>Signature Control Variates under Rough Volatility: Sharp Rates, a Roughness Penalty, and How to Remove It <span class="muted">(under review, Finance and Stochastics)</span></li>
 <li><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7812498">Neural Spectral Dimension and neural spectral control variates for American options under rough volatility</a> <span class="muted">(SSRN 7812498)</span></li>
 </ul>
 <div class="author-links">
@@ -363,6 +456,7 @@ function requestSmile(params) {
         }
         if (!res.ok) { showAlert("Request failed (" + res.status + "). Showing the last smile."); statusEl.textContent = ""; return; }
         showAlert(""); renderChart(d);
+        clearTimeout(window.__rfxT); window.__rfxT = setTimeout(function () { const h = document.getElementById("fx-result"); if (h) document.dispatchEvent(new CustomEvent("roughcv:result", {detail: {path: "/v1/demo/instant-smile", body: body, data: d, host: h}})); }, 700);
         statusEl.textContent = "Model time " + d.latency_ms.toFixed(2) + " ms · network " + net + " ms";
       });
     })
@@ -423,6 +517,13 @@ function renderChart(d) {
   hit.addEventListener("mousemove", move); hit.addEventListener("touchmove", move, {passive: true}); hit.addEventListener("mouseleave", leave); hit.addEventListener("touchend", leave);
 }
 renderChart(DEFAULT);
+(function () { // first 3D surface when the demo scrolls into view
+  const h = document.getElementById("fx-result"); if (!h || !("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver(function (es) { if (!es[0].isIntersecting) return; io.disconnect(); if (h.childNodes.length) return;
+    const b = {H: 0.1, eta: 1.9, rho: -0.9, xi: 0.04, T: 0.5, strikes: DEFAULT.strikes, level: 95};
+    document.dispatchEvent(new CustomEvent("roughcv:result", {detail: {path: "/v1/demo/instant-smile", body: b, data: DEFAULT, host: h}})); });
+  io.observe(h);
+})();
 })();
 // ---------------------------------------------------------------- today's smiles
 (function () {
@@ -474,5 +575,8 @@ renderChart(DEFAULT);
   show("spx");
 })();
 </script>
+<script src="/live_fx.js" defer></script>
+<script src="/result_fx.js" defer></script>
+<script src="/result_fx2.js" defer></script>
 </body>
 </html>
