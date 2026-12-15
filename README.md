@@ -47,6 +47,12 @@ Carlo bump-and-reprice) and **calibration to your own option quotes** in under a
 interval for H and per-quote diagnostics: [docs/calibration.md](docs/calibration.md). The home page
 fits it every hour to world index, commodity and crypto option smiles (`live/`).
 
+## Calibration you can trust
+
+- Bayesian calibration (`/v1/calibrate/rough-bergomi/bayes`): full posterior over H, eta, rho, xi in seconds, with posterior-predictive smile bands; 90% intervals covered the truth 90-100% of the time on synthetic tests.
+- Calibration Jacobians: every fit reports how much each quote moves each parameter, and which quotes set H.
+- Rough Heston calibration (`/v1/calibrate/rough-heston`) with the instant rough Heston model.
+
 ## Heston and SABR
 
 Exact Heston pricing (matches QuantLib to 1e-10) and SABR (Hagan 2002), with calibration endpoints for both:
