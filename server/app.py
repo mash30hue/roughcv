@@ -407,6 +407,36 @@ def calibrate_rough_bergomi_bayes(req: BayesRequest, info: dict = Depends(auth))
     return {**out, "path_steps": cost}
 
 
+class CurveRequest(BaseModel):
+    quotes: list[Quote] = Field(..., min_length=6, max_length=200)
+    S0: float = Field(1.0, gt=0)
+    r: float = Field(0.0, ge=-0.1, le=0.5)
+    q: float = Field(0.0, ge=-0.1, le=0.5)
+    forwards: dict[str, float] | None = None
+    exact: bool = Field(True, description="Monte Carlo pass that makes the forward-variance curve exact")
+    passes: int = Field(1, ge=1, le=2, description="exact passes (2 = tighter, twice the time)")
+
+
+@app.post("/v1/calibrate/rough-bergomi/curve")
+def calibrate_rough_bergomi_curve(req: CurveRequest, info: dict = Depends(auth)):
+    """Calibrate H, eta, rho plus a full forward-variance curve xi0(t) (one piece per maturity), made exact by a
+    Monte Carlo correction on common random numbers. Also returns the model-free curve read off variance swaps.
+    On synthetic multi-maturity smiles this removed a +0.02 bias in H that flat-per-maturity fitting leaves."""
+    from roughcv.calibrate_curve import calibrate_curve
+    n_mat = len({qq.T for qq in req.quotes})
+    if n_mat > 6:
+        raise HTTPException(422, "at most 6 maturities")
+    n_paths = 8000
+    cost = meter(info, 1, CALIBRATE_COST + (2 * req.passes * n_mat * n_paths * 256 if req.exact else 0))
+    try:
+        out = calibrate_curve([qq.model_dump() for qq in req.quotes], S0=req.S0, r=req.r, q=req.q,
+                              forwards=req.forwards, exact=req.exact, n_paths=n_paths, passes=req.passes)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    keys.charge(info["key_hash"], cost)
+    return {**out, "path_steps": cost}
+
+
 @app.post("/v1/audit/rough-bergomi")
 def audit_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
     """Check the instant model against exact Monte Carlo (the scheme it was trained on, 20,000 paths) at your

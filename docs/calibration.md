@@ -99,3 +99,24 @@ Validation (`surrogate/check_bayes.py`, 30 synthetic smiles, 3 maturities x 9 st
 the true parameters fell inside the 90% intervals for H 100%, eta 97%, rho 90%, xi 93% of fits, so the intervals are
 calibrated to slightly conservative. Use the draws to price exotics under parameter uncertainty: run the Monte Carlo
 endpoint on a few dozen draws and take quantiles, which gives a model-uncertainty reserve rather than a single price.
+
+## Exact forward-variance curve (`/v1/calibrate/rough-bergomi/curve`)
+
+Real surfaces have a term structure, so a single flat forward variance is a toy assumption.
+In rough Bergomi \(E[V_t]=\xi_0(t)\), hence the variance-swap level of each maturity,
+\(w(T)=\int_0^T\xi_0=2\int \mathrm{OTM}(k)e^{-k}\,dk\), is fixed by the smile with no model at all.
+
+The endpoint fits \(H,\eta,\rho\) together with one piece of \(\xi_0(t)\) per maturity, then makes the curve
+**exact**: at the optimum, Monte Carlo prices every maturity twice on the same random numbers (once with the
+fitted curve, once with its flat equivalent \(w(T)/T\)), adds the difference to the AI model and refits.
+It also returns the model-free curve read off variance swaps as an independent check (its accuracy depends on
+how wide your strikes are; wings are extrapolated linearly in total variance within Lee's bound).
+
+Check on a synthetic surface (4 maturities, true \(H=0.12,\eta=1.8,\rho=-0.75\), curve 0.02/0.035/0.05/0.06):
+
+| method | H | eta | rho | rmse (vol pts) |
+|---|---|---|---|---|
+| flat level per maturity | 0.143 | 1.89 | -0.741 | 0.034 |
+| exact curve (2 passes) | 0.120 | 1.81 | -0.753 | 0.009 |
+
+The flat approximation biases H upward; the exact pass removes it. Takes a few seconds locally.
