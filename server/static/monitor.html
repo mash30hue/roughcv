@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rough Vol Monitor | roughcv</title>
+<title>roughcv Terminal | rough volatility models, signals and backtests</title>
 <meta name="description" content="Live rough-volatility monitor: Hurst roughness H, vol of vol and spot-vol correlation fitted to world index, commodity and crypto option smiles, with AI pricing and a daily public accuracy check.">
 <style>
 :root{--bg:#07090c;--panel:#0d1117;--head:#11161d;--border:#1c232c;--text:#d7dee6;--muted:#7d8792;--amber:#f5a524;--green:#3fb950;--red:#f85149;--blue:#58a6ff;--mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace}
@@ -31,13 +31,24 @@ input,select{background:#0a0d12;border:1px solid var(--border);color:var(--text)
 button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px 12px;font-family:var(--mono);font-weight:700;cursor:pointer}
 #fx-host{min-height:300px}
 .foot{padding:6px 14px 18px;color:var(--muted);font-size:11px}
+.tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--border);background:#0a0d12}
+.tab{padding:6px 14px;color:var(--muted);cursor:pointer;border:1px solid transparent;border-bottom:0;border-radius:4px 4px 0 0;letter-spacing:.08em;font-size:12px}
+.tab.on{color:#000;background:var(--amber);font-weight:700}.tab:hover:not(.on){color:var(--text);border-color:var(--border)}
+.view{display:none}.view.on{display:block}
+.cards3{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;padding:8px}
+.mc{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:10px}.mc b{color:var(--amber);display:block;margin-bottom:4px}
+.mc p{margin:4px 0;color:var(--text);font-size:12px;line-height:1.45}.mc .st{font-size:11px;color:var(--muted)}
+.pill{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;margin-right:4px;border:1px solid var(--border)}
+.pill.live{color:var(--green);border-color:#1f4d2a}.pill.daily{color:var(--blue);border-color:#1d3a5c}.pill.api{color:var(--amber);border-color:#5a3f0a}
 @media (max-width:1000px){.grid{grid-template-columns:1fr}.span2{grid-column:auto}}
 </style>
 </head>
 <body>
-<div class="bar"><span class="brand">ROUGHCV // ROUGH VOL MONITOR</span><span class="live" id="clock">LIVE</span><span class="mut" id="asof"></span>
+<div class="bar"><span class="brand">ROUGHCV TERMINAL</span><span class="live" id="clock">LIVE</span><span class="mut" id="asof"></span>
 <nav><a href="/">Home</a><a href="/playground">Playground</a><a href="/accuracy">Accuracy</a><a href="/benchmarks">Benchmarks</a><a href="/docs">API</a></nav></div>
 <div class="tape"><div class="tape-inner" id="tape">loading markets&hellip;</div></div>
+<div class="tabs" id="tabs"><span class="tab on" data-v="markets">MARKETS</span><span class="tab" data-v="signals">SIGNALS</span><span class="tab" data-v="desks">DESKS</span><span class="tab" data-v="backtest">BACKTEST</span><span class="tab" data-v="models">MODELS</span></div>
+<div class="view on" id="v-markets">
 <div class="grid">
   <section class="p"><h3>MARKETS <small>rough Bergomi fit</small></h3><div class="b" style="padding:0">
     <table><thead><tr><th>SYM</th><th>H</th><th>ETA</th><th>RHO</th><th>ATM VOL</th><th>RMSE</th><th>AGE</th></tr></thead><tbody id="mk"></tbody></table>
@@ -54,6 +65,18 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
     <svg id="hist" viewBox="0 0 320 120"></svg>
     <p class="mut" style="font-size:11px"><a id="ds" href="#">Download the open dataset (CSV)</a></p></div></section>
 </div>
+<div class="view" id="v-signals"><div class="grid" style="grid-template-columns:1fr">
+  <section class="p"><h3>ROUGH-VOL SIGNALS <small id="sig-asof"></small></h3><div class="b" style="padding:0">
+  <table><thead><tr><th>ASSET</th><th>H</th><th>ROUGH FORECAST 1M</th><th>REALISED 1M</th><th>IMPLIED</th><th>PREMIUM</th><th>VIEW</th><th>REGIME</th></tr></thead><tbody id="sig"></tbody></table>
+  <p class="mut" style="padding:6px 10px;font-size:11px">Rough forecast: the Gatheral-Jaisson-Rosenbaum predictor of next-month realised volatility, with H and vol-of-vol re-estimated daily from 500 days of open/high/low/close data. Premium = implied vol index minus forecast. Research only, not investment advice.</p></div></section>
+</div></div>
+<div class="view" id="v-desks"><div class="cards3" id="desks"></div></div>
+<div class="view" id="v-backtest"><div class="grid" style="grid-template-columns:2fr 1fr">
+  <section class="p"><h3>S&amp;P 500 VARIANCE-SWAP STRATEGIES <small>cumulative P&amp;L, vol pts per unit vega</small></h3><div class="b"><svg id="eq" viewBox="0 0 760 340"></svg></div></section>
+  <section class="p"><h3>STATISTICS <small id="bt-period"></small></h3><div class="b" style="padding:0"><table><thead><tr><th>STRATEGY</th><th>SHARPE</th><th>WORST</th><th>2011+ SHARPE</th></tr></thead><tbody id="bt"></tbody></table>
+  <p class="mut" style="padding:6px 10px;font-size:11px" id="bt-method"></p></div></section>
+</div></div>
+<div class="view" id="v-models"><div class="cards3" id="models"></div></div>
 <div class="foot">Free, unofficial, delayed data for research and demonstration only. Not investment advice. roughcv is open source (Apache-2.0): <a href="https://github.com/mash30hue/roughcv">GitHub</a>.</div>
 <script>
 (function () {
@@ -158,7 +181,7 @@ function select(d) { sel = d; table(); smile(d); gauge(); history(); fillQuick(d
 Promise.all(SYMS.map((s) => fetch(BASE + s + ".json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).catch(() => null))).then((arr) => {
   data = arr.filter((d) => d && d.params && d.maturities && d.maturities.length);
   if (!data.length) { $("mk").innerHTML = "<tr><td colspan=7>No fits published yet.</td></tr>"; return; }
-  table(); gauge();
+  table(); gauge(); if (window._sig) desks(window._sig);
   if (document.readyState === "complete") select(data[0]); else window.addEventListener("load", () => select(data[0]), {once: true});
 });
 fetch(BASE + "dataset/rough_vol_params.csv", {cache: "no-store"}).then((r) => r.ok ? r.text() : "").then((t) => {
@@ -170,6 +193,74 @@ fetch(BASE + "accuracy/latest.json", {cache: "no-store"}).then((r) => r.ok ? r.j
   const names = {rough_bergomi: "rough Bergomi", rough_bergomi_curve: "fwd-curve", rough_heston: "rough Heston"};
   $("acc").innerHTML = Object.entries(j.models).map(([k, m]) => `<tr><td>${names[k] || k}</td><td>${m.median_err_vol_pts.toFixed(3)}</td><td class="${m.coverage95_pct >= 90 ? "up" : "dn"}">${m.coverage95_pct.toFixed(1)}%</td></tr>`).join("");
 }).catch(() => {});
+
+// ---------- terminal tabs
+document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + t.dataset.v));
+  history.replaceState(null, "", "#" + t.dataset.v);
+});
+if (location.hash) { const t = document.querySelector('.tab[data-v="' + location.hash.slice(1) + '"]'); if (t) t.click(); }
+const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+const LAB = BASE + "lab/";
+fetch(LAB + "signals.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
+  if (!j) { $("sig").innerHTML = "<tr><td colspan=8>The first daily signal run has not been published yet.</td></tr>"; desks(null); return; }
+  window._sig = j; $("sig-asof").textContent = j.as_of_utc;
+  $("sig").innerHTML = j.assets.filter((a) => !a.error).map((a) => `<tr><td><b class="amb">${esc(a.symbol)}</b> <span class="mut">${esc(a.name)}</span></td><td class="amb">${a.H.toFixed(3)}</td><td>${a.forecast_vol_1m.toFixed(1)}%</td><td>${a.realised_vol_1m.toFixed(1)}%</td><td>${a.implied_vol == null ? "–" : a.implied_vol.toFixed(1) + "%"}</td><td class="${a.vrp > 0 ? "up" : a.vrp < 0 ? "dn" : ""}">${a.vrp == null ? "–" : (a.vrp > 0 ? "+" : "") + a.vrp.toFixed(1)}</td><td>${esc(a.view)}</td><td class="mut">${esc(a.regime)}</td></tr>`).join("");
+  desks(j);
+}).catch(() => desks(null));
+function desks(j) {
+  const A = {}; (j ? j.assets : []).forEach((a) => { if (!a.error) A[a.symbol] = a; });
+  const fit = {}; data.forEach((d) => fit[d.symbol] = d);
+  const line = (s) => { const a = A[s], f = fit[s]; if (!a && !f) return ""; let t = "<p><b class='amb' style='display:inline'>" + s + "</b> ";
+    if (a) t += "rough forecast " + a.forecast_vol_1m.toFixed(1) + "% vs " + (a.implied_vol == null ? "realised " + a.realised_vol_1m.toFixed(1) + "%" : "implied " + a.implied_vol.toFixed(1) + "% (" + esc(a.view) + ")") + ". ";
+    if (f) t += "Smile fit: H " + f.params.H.toFixed(3) + ", rho " + f.params.rho.toFixed(2) + (f.params.rho < -0.5 ? " (strong put skew)" : f.params.rho > 0 ? " (call skew)" : "") + ".";
+    return t + "</p>"; };
+  const D = [
+    ["Volatility desk", ["SPX", "NDX", "RUT"], "Sells index variance only when the VIX curve slopes up; the rough forecast says how rich implied vol is."],
+    ["Commodities desk", ["GLD", "USO", "SLV"], "Watches the gold and oil vol indices against the rough forecast; commodity skews are flatter than equity skews."],
+    ["Crypto desk", ["BTC", "ETH"], "Crypto volatility is the roughest we measure (H near 0.03): shocks fade fast, so forecasts mean-revert quickly."],
+    ["Risk desk", [], "Greeks from the AI model, American exercise premia and a daily accuracy audit of every AI pricer."],
+  ];
+  $("desks").innerHTML = D.map(([n, syms, about]) => `<div class="mc"><b>${n}</b><p class="mut">${about}</p>${syms.map(line).join("") || ""}${n === "Risk desk" ? '<p><a href="/playground">Price, hedge and calibrate in the playground</a> · <a href="/accuracy">Today\'s accuracy audit</a></p>' : ""}</div>`).join("") +
+    '<div class="mc"><b>Ask the desks (coming soon)</b><p class="mut">An AI chat that answers questions using these models, with every number traceable to a model run.</p></div>';
+}
+fetch(LAB + "backtest.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
+  if (!j) { $("bt").innerHTML = "<tr><td colspan=4>Not published yet.</td></tr>"; return; }
+  $("bt-period").textContent = j.period.join(" to "); $("bt-method").textContent = j.method;
+  const R = j.results, names = Object.keys(R);
+  $("bt").innerHTML = names.map((n) => `<tr><td>${esc(n)}</td><td>${R[n].all.sharpe.toFixed(2)}</td><td class="dn">${R[n].all.worst.toFixed(0)}</td><td>${R[n].from_2011.sharpe.toFixed(2)}</td></tr>`).join("");
+  const svg = $("eq"), W = 760, H = 340, L = 50, Rr = 160, T = 10, B = 26; svg.replaceChildren();
+  const keys = Object.keys(j.curves), col = ["#7d8792", "#58a6ff", "#f778ba", "#3fb950", "#a371f7", "#f5a524"];
+  let lo = 0, hi = 0, t0 = Infinity, t1 = -Infinity;
+  keys.forEach((k) => { const c = j.curves[k]; c.t = c.exit.map((d) => Date.parse(d)); lo = Math.min(lo, ...c.equity); hi = Math.max(hi, ...c.equity); t0 = Math.min(t0, c.t[0]); t1 = Math.max(t1, c.t[c.t.length - 1]); });
+  const X = (t) => L + (t - t0) / (t1 - t0) * (W - L - Rr), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  for (let i = 0; i <= 4; i++) { const v = lo + i * (hi - lo) / 4; svg.append(mk("line", {x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "#161c24"}), mk("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", fill: "#7d8792", "font-size": 10}, v.toFixed(0))); }
+  for (let y = 1995; y <= 2025; y += 5) { const t = Date.parse(y + "-01-01"); if (t > t0 && t < t1) svg.append(mk("text", {x: X(t), y: H - 8, "text-anchor": "middle", fill: "#7d8792", "font-size": 10}, y)); }
+  keys.forEach((k, i) => { const c = j.curves[k];
+    const p = mk("path", {d: c.t.map((t, m) => (m ? "L" : "M") + X(t).toFixed(1) + " " + Y(c.equity[m]).toFixed(1)).join(""), fill: "none", stroke: col[i % col.length], "stroke-width": k.indexOf("contango_filter_only") >= 0 ? 2.4 : 1.4});
+    p.setAttribute("stroke-dasharray", 4000); p.animate([{strokeDashoffset: 4000}, {strokeDashoffset: 0}], {duration: 1800 + 200 * i, fill: "forwards", easing: "ease-out"}); p.style.strokeDashoffset = 4000;
+    svg.append(p, mk("text", {x: W - Rr + 6, y: Y(c.equity[c.equity.length - 1]) + 4 + (i % 2 ? 6 : -6) * 0, fill: col[i % col.length], "font-size": 10}, k.replace(/_/g, " ").slice(0, 26)));
+  });
+}).catch(() => {});
+const MODELS = [
+  ["Rough Bergomi smile fitter", "Fits H, eta, rho and the forward-variance curve to option smiles.", "live", "/v1/calibrate/rough-bergomi"],
+  ["Rough-vol forecaster (RFSV)", "Forecasts next-month realised vol from the roughness of past volatility.", "daily", "#signals"],
+  ["Volatility risk premium", "Implied vol index minus the rough forecast, per asset.", "daily", "#signals"],
+  ["Term-structure regime", "Calm or stress from the VIX curve; switches the short-vol strategy on and off.", "daily", "#signals"],
+  ["AI pricer: rough Bergomi", "Implied vols in about a millisecond with 95% error bands.", "api", "/v1/instant/rough-bergomi"],
+  ["AI pricer: forward-variance curves", "Same model with a full term structure of variance.", "api", "/v1/instant/rough-bergomi/curve"],
+  ["AI pricer: rough Heston", "Neural surrogate of the rough Heston characteristic-function pricer.", "api", "/v1/instant/rough-heston"],
+  ["AI pricer: American puts", "European put plus an AI early-exercise premium.", "api", "/v1/instant/american"],
+  ["Greeks and hedger", "Smile-consistent delta, gamma, vega and parameter sensitivities.", "api", "/v1/instant/rough-bergomi/greeks"],
+  ["Bayesian calibrator", "Posterior over rough parameters with credible intervals.", "api", "/v1/calibrate/rough-bergomi/bayes"],
+  ["Heston and SABR (exact)", "Classic models for comparison and calibration.", "api", "/v1/instant/heston"],
+  ["Monte Carlo with variance reduction", "Signature, spectral and neural control variates; American upper bounds.", "api", "/v1/price/rough-bergomi"],
+  ["Hawkes order-flow model", "Self-exciting order arrivals: fit and simulate limit-order-book activity.", "api", "/v1/estimate/hawkes"],
+  ["Variance-swap backtester", "35 years of S&P 500 vol strategies with costs and no look-ahead.", "daily", "#backtest"],
+  ["Accuracy auditor", "Checks every AI pricer against exact pricers on fresh random inputs each day.", "daily", "/accuracy"],
+];
+$("models").innerHTML = MODELS.map(([n, d, st, link]) => `<div class="mc"><b>${n}</b><p>${d}</p><p class="st"><span class="pill ${st}">${st === "api" ? "API" : st.toUpperCase()}</span>${link.startsWith("/v1/") ? '<a href="/docs">' + link + '</a>' : '<a href="' + link + '" onclick="if(this.getAttribute(\'href\')[0]===\'#\'){document.querySelector(\'.tab[data-v=&quot;\'+this.getAttribute(\'href\').slice(1)+\'&quot;]\').click();return false}">open</a>'}</p></div>`).join("");
 })();
 </script>
 <script src="/result_fx.js" defer></script>

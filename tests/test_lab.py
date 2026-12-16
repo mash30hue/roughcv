@@ -1,7 +1,9 @@
 import numpy as np
-import pandas as pd
+import pytest
 
-from roughcv.lab import estimate_rfsv, rfsv_forecast_variance, summary, varswap_backtest
+pd = pytest.importorskip("pandas")
+
+from roughcv.lab import estimate_rfsv  # noqa: E402, rfsv_forecast_variance, summary, varswap_backtest
 
 
 def test_rfsv_recovers_roughness_and_level():

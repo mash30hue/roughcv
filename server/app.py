@@ -721,6 +721,7 @@ def js_client():
     return FileResponse(_STATIC / "roughcv.js", media_type="text/javascript")
 
 
+@app.get("/terminal", include_in_schema=False)
 @app.get("/monitor", include_in_schema=False)
 def monitor_page():
     from fastapi.responses import HTMLResponse
@@ -792,7 +793,7 @@ def robots():
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap():
     from fastapi.responses import Response
-    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/playground", "/monitor", "/benchmarks", "/accuracy", "/docs"))
+    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/playground", "/terminal", "/monitor", "/benchmarks", "/accuracy", "/docs"))
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
                     media_type="application/xml")
 
