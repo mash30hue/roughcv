@@ -364,6 +364,37 @@ def instant_rough_heston(req: InstantRoughHestonRequest, info: dict = Depends(au
             "path_steps": cost}
 
 
+class InstantAmericanRequest(BaseModel):
+    H: float = Field(0.1, description="Hurst parameter, 0.02 to 0.45")
+    eta: float = Field(1.9, description="vol of vol, 0.5 to 4")
+    rho: float = Field(-0.9, description="spot-vol correlation, -0.95 to 0.5")
+    xi: float = Field(0.04, description="flat forward variance, 0.01 to 0.36")
+    S0: float = Field(1.0, gt=0.0)
+    r: float = Field(0.05, description="interest rate, 0.005 to 0.10 (no dividends)")
+    T: float = Field(0.5, description="maturity in years, 1 week (0.02) to 2")
+    strikes: list[float] = Field([0.9, 1.0, 1.1], min_length=1, max_length=50)
+
+
+@app.post("/v1/instant/american")
+def instant_american(req: InstantAmericanRequest, info: dict = Depends(auth)):
+    """American puts under rough Bergomi in milliseconds: the European put from the instant model plus
+    an AI early-exercise premium trained on Longstaff-Schwartz labels (50 exercise dates). Returns the
+    American price with a 95% band, the European price and the premium. Out-of-range inputs get 422."""
+    from roughcv.surrogate_american import default as _am
+    if any(k <= 0 for k in req.strikes):
+        raise HTTPException(422, "strikes must be positive")
+    cost = meter(info, len(req.strikes), 2 * INSTANT_COST_PER_STRIKE)
+    t0 = time.perf_counter()
+    try:
+        out = _am().price(req.H, req.eta, req.rho, req.xi, req.T, req.strikes, S0=req.S0, r=req.r)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(422, str(e))
+    keys.charge(info["key_hash"], cost)
+    res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
+    return {"model": "american-rbergomi-surrogate-v1", **res,
+            "latency_ms": round(1000 * (time.perf_counter() - t0), 2), "path_steps": cost}
+
+
 @app.post("/v1/instant/rough-bergomi/greeks")
 def instant_rough_bergomi_greeks(req: InstantRequest, info: dict = Depends(auth)):
     """Greeks of the instant model: delta, gamma (smile-consistent, sticky moneyness), dP/dxi,

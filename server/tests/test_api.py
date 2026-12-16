@@ -244,3 +244,16 @@ def test_js_client_and_cors():
         "Access-Control-Request-Headers": "x-api-key,content-type"})
     assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "*"
     assert client.get("/accuracy").status_code == 200
+
+
+def test_instant_american(key):
+    import math
+    r = client.post("/v1/instant/american", headers=H(key), json={"H": 0.1, "eta": 1.9, "rho": -0.9, "xi": 0.04,
+                                                                 "T": 1.0, "r": 0.05, "strikes": [0.9, 1.0, 1.1]})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    for a, e, lo, hi, k in zip(d["american_put"], d["european_put"], d["american_low"], d["american_high"], d["strikes"]):
+        assert a >= e - 1e-12 and a >= max(k - 1.0, 0) - 1e-12 and lo <= a <= hi
+        assert a - e <= k * (1 - math.exp(-0.05)) + 1e-9   # premium below its model-free bound
+    bad = client.post("/v1/instant/american", headers=H(key), json={"r": 0.5})
+    assert bad.status_code == 422

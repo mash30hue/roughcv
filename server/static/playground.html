@@ -148,6 +148,10 @@ const ENDPOINTS = [
     ["nu", "nu", "num", 0.3, 0.05, 1.5, 0.01], ["rho", "rho", "num", -0.7, -0.95, 0.5, 0.01], ["V0", "V0", "num", 0.02, 0.005, 0.36, 0.005],
     ["T", "T", "num", 1, 0.02, 2, 0.01], ["S0", "S0", "num", 1], ["r", "r", "num", 0, -0.1, 0.5],
     ["strikes", "strikes", "list", "0.8,0.85,0.9,0.95,1,1.05,1.1,1.15,1.2"], ["payoff", "payoff", "select", "call", ["call", "put"]]]},
+  {name: "American put, rough Bergomi (AI model)", method: "POST", path: "/v1/instant/american", needsKey: true, fields: [
+    ["H", "H", "num", 0.1, 0.02, 0.45, 0.01], ["eta", "eta", "num", 1.9, 0.5, 4, 0.05], ["rho", "rho", "num", -0.9, -0.95, 0.5, 0.01],
+    ["xi", "xi", "num", 0.04, 0.01, 0.36, 0.005], ["T", "T", "num", 1, 0.02, 2, 0.01], ["r", "r", "num", 0.05, 0.005, 0.1, 0.005],
+    ["S0", "S0", "num", 1], ["strikes", "strikes", "list", "0.8,0.85,0.9,0.95,1,1.05,1.1,1.15,1.2"]]},
   {name: "Heston (exact)", method: "POST", path: "/v1/instant/heston", needsKey: true, fields: [
     ["kappa", "kappa", "num", 1.5, 0.01, 20, 0.1], ["theta", "theta", "num", 0.04, 0.001, 1, 0.005], ["sigma", "sigma", "num", 0.6, 0.01, 3, 0.05],
     ["rho", "rho", "num", -0.7, -0.99, 0.99, 0.01], ["v0", "v0", "num", 0.03, 0.001, 1, 0.005], ["T", "T", "num", 0.5, 0.02, 10, 0.05],
@@ -382,7 +386,7 @@ function run() {
         else if (data && typeof data.seconds === "number") srv = " · server " + data.seconds.toFixed(2) + " s";
         statusLine.textContent = "Done in " + (net / 1000).toFixed(2) + " s" + srv + (demo ? " · keyless demo" : "");
         const pth = ENDPOINTS[cur].path;
-        if (cur === 0 || pth === "/v1/instant/rough-heston" || pth === "/v1/instant/rough-bergomi/curve" || pth === "/v1/instant/heston" || pth === "/v1/instant/sabr") renderInstant(data, body, net); else if (pth === "/v1/usage") renderUsage(data);
+        if (cur === 0 || pth === "/v1/instant/rough-heston" || pth === "/v1/instant/rough-bergomi/curve" || pth === "/v1/instant/heston" || pth === "/v1/instant/sabr") renderInstant(data, body, net); else if (pth === "/v1/usage") renderUsage(data); else if (pth === "/v1/instant/american") renderAmerican(data);
         else if (pth.indexOf("/greeks") > 0) renderGreeks(data); else if (pth.indexOf("/bayes") > 0) renderBayes(data); else if (pth.indexOf("/calibrate/") > 0) renderCalib(data); else renderMC(data, body);
         const fxHost = document.createElement("div"); fxHost.id = "fx-result"; tabResults.prepend(fxHost);
         document.dispatchEvent(new CustomEvent("roughcv:result", {detail: {path: activePath(), body: body, data: data, host: fxHost}}));
@@ -565,6 +569,25 @@ function renderCalib(d) {
     d.quotes.map(function (q) { return [String(q.T), String(q.K), q.market_iv == null ? "" : (100 * q.market_iv).toFixed(2), q.model_iv == null ? "" : (100 * q.model_iv).toFixed(2),
       q.residual_vol_pts == null ? "" : q.residual_vol_pts.toFixed(3), q.model_band95_vol_pts == null ? "" : "± " + q.model_band95_vol_pts.toFixed(3), q.excluded || (q.clipped ? "clipped to model range" : "")]; })));
 }
+function renderAmerican(d) {
+  tabResults.textContent = "";
+  const cards = document.createElement("div"); cards.className = "cards";
+  cards.appendChild(card("model", d.model)); cards.appendChild(card("latency", d.latency_ms + " ms"));
+  tabResults.appendChild(cards);
+  const tw = document.createElement("div"); tw.className = "table-wrap";
+  const t = document.createElement("table");
+  const f = function (x) { return Number(x).toFixed(5); };
+  t.innerHTML = "<thead><tr><th>strike</th><th>American put</th><th>95% band</th><th>European put</th><th>early-exercise premium</th></tr></thead>";
+  const tb = document.createElement("tbody");
+  d.strikes.forEach(function (k, i) {
+    const tr = document.createElement("tr");
+    [k, f(d.american_put[i]), f(d.american_low[i]) + " to " + f(d.american_high[i]), f(d.european_put[i]), f(d.early_exercise_premium[i])]
+      .forEach(function (v) { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); tw.appendChild(t); tabResults.appendChild(tw);
+}
+
 function renderUsage(d) {
   tabResults.textContent = "";
   const cards = document.createElement("div"); cards.className = "cards";

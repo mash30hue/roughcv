@@ -16,6 +16,7 @@ const ROUTES = {
   instantRoughHeston: "/v1/instant/rough-heston",
   instantHeston: "/v1/instant/heston",
   instantSabr: "/v1/instant/sabr",
+  instantAmerican: "/v1/instant/american",
   calibrateRoughBergomi: "/v1/calibrate/rough-bergomi",
   calibrateRoughBergomiBayes: "/v1/calibrate/rough-bergomi/bayes",
   calibrateRoughBergomiCurve: "/v1/calibrate/rough-bergomi/curve",
