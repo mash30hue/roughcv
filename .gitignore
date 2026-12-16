@@ -11,3 +11,4 @@ server.pid
 surrogate/*.npz
 surrogate/*.npy
 live/out/
+surrogate/*.log
