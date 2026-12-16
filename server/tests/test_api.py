@@ -234,3 +234,13 @@ def test_instant_curve(key):
     r = client.post("/v1/instant/rough-bergomi/curve", json={"T": 0.5, "curve_times": [0.125, 0.25], "curve_xi": [0.02, 0.06],
                                                             "strikes": [0.9, 1.0, 1.1]}, headers=H(key))
     assert r.status_code == 200 and len(r.json()["price"]) == 3
+
+
+def test_js_client_and_cors():
+    r = client.get("/roughcv.js")
+    assert r.status_code == 200 and "export class RoughCV" in r.text
+    r = client.options("/v1/instant/sabr", headers={
+        "Origin": "https://example.com", "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "x-api-key,content-type"})
+    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "*"
+    assert client.get("/accuracy").status_code == 200

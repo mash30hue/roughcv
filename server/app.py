@@ -24,6 +24,11 @@ app = FastAPI(title="roughcv API", version=roughcv.__version__,
               description="Monte Carlo pricing with provable variance reduction (signature, adapted, "
                           "spectral, neural and Hawkes control variates; importance sampling).")
 
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+# Browser and Excel clients on other origins. No cookies are used, so no credentials are allowed.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
+                   allow_methods=["GET", "POST"], allow_headers=["X-API-Key", "Content-Type"])
+
 
 SEEDED_KEYS = keys.seed_from_env()
 
@@ -676,6 +681,13 @@ def playground():
 
 
 _STATIC = _PLAYGROUND.parent
+
+
+@app.get("/roughcv.js", include_in_schema=False)
+def js_client():
+    """The JavaScript client (ES module)."""
+    from fastapi.responses import FileResponse
+    return FileResponse(_STATIC / "roughcv.js", media_type="text/javascript")
 
 
 @app.get("/accuracy", include_in_schema=False)

@@ -25,5 +25,6 @@ nav:
   - Instant pricing (AI model): instant.md
   - Greeks and calibration: calibration.md
   - Heston and SABR: classic.md
+  - JavaScript, Excel and open data: clients.md
   - Physics use cases: physics.md
   - Pricing plans: pricing.md
