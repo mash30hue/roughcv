@@ -1,4 +1,4 @@
-# roughcv 1.0
+# roughcv
 
 ```
 pip install roughcv
@@ -23,6 +23,14 @@ and freezes them, so prices are unbiased and confidence intervals are honest.
 | 03 Neural spectral dimension | width rule NSD = d / (2(1 - H)) for the neural features | |
 | Hawkes order-book dynamics | Hawkes simulation, MLE, exact martingale features | 20x to 2000x |
 | Physics | any SDE or fractional Brownian motion via `estimate()` | |
+
+## New in 1.8
+
+* **[Rough Vol Monitor](https://roughcv.onrender.com/monitor)**: live fitted H, eta and rho for world indices, commodities and crypto, with smiles, a roughness gauge and the AI surface.
+* **American puts in the AI**: `POST /v1/instant/american`, European put from the instant model plus an AI early-exercise premium (median error 1.2e-4 per unit spot on held-out 200k-path labels).
+* **[Daily AI accuracy](https://roughcv.onrender.com/accuracy)** against exact pricers, and a free **[daily dataset](https://raw.githubusercontent.com/mash30hue/roughcv/live-data/live/out/dataset/rough_vol_params.csv)** of fitted rough-vol parameters.
+* **JavaScript client** (`import { RoughCV } from "https://roughcv.onrender.com/roughcv.js"`) and an **Excel** Power Query recipe: [docs/clients.md](docs/clients.md).
+* **[Awesome rough volatility](AWESOME-ROUGH-VOL.md)**: a curated list of papers, code and data.
 
 ## Start the whole thing (one command)
 

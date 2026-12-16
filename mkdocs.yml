@@ -26,5 +26,6 @@ nav:
   - Greeks and calibration: calibration.md
   - Heston and SABR: classic.md
   - JavaScript, Excel and open data: clients.md
+  - Awesome rough volatility: awesome-rough-vol.md
   - Physics use cases: physics.md
   - Pricing plans: pricing.md
