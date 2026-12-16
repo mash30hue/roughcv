@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rough Vol Monitor | roughcv</title>
+<meta name="description" content="Live rough-volatility monitor: Hurst roughness H, vol of vol and spot-vol correlation fitted to world index, commodity and crypto option smiles, with AI pricing and a daily public accuracy check.">
+<style>
+:root{--bg:#07090c;--panel:#0d1117;--head:#11161d;--border:#1c232c;--text:#d7dee6;--muted:#7d8792;--amber:#f5a524;--green:#3fb950;--red:#f85149;--blue:#58a6ff;--mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.bar{display:flex;align-items:center;gap:18px;height:40px;padding:0 14px;border-bottom:1px solid var(--border);background:var(--head)}
+.bar .brand{color:var(--amber);font-weight:700;letter-spacing:.08em}.bar nav{display:flex;gap:14px;margin-left:auto}.bar nav a{color:var(--muted)}
+.live{color:var(--green)}.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.tape{overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--border);background:#0a0d12;height:28px;line-height:28px}
+.tape-inner{display:inline-block;padding-left:100%;animation:scroll 40s linear infinite}.tape span{margin-right:34px}
+@keyframes scroll{to{transform:translateX(-100%)}}
+.grid{display:grid;gap:8px;padding:8px;grid-template-columns:1.15fr 1.5fr 1fr}
+.p{background:var(--panel);border:1px solid var(--border);border-radius:4px;min-width:0;display:flex;flex-direction:column}
+.p h3{margin:0;padding:7px 10px;font-size:11px;letter-spacing:.1em;color:var(--amber);border-bottom:1px solid var(--border);background:var(--head);display:flex;justify-content:space-between}
+.p h3 small{color:var(--muted);letter-spacing:0;font-weight:400}
+.p .b{padding:8px 10px;flex:1}
+.span2{grid-column:span 2}
+table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;text-align:right;white-space:nowrap}th{color:var(--muted);font-weight:400;font-size:11px;border-bottom:1px solid var(--border)}
+td:first-child,th:first-child{text-align:left}tbody tr{cursor:pointer}tbody tr:hover{background:#121922}tbody tr.sel{background:#1a1408;outline:1px solid #5a3f0a}
+.up{color:var(--green)}.dn{color:var(--red)}.mut{color:var(--muted)}.amb{color:var(--amber)}
+svg{display:block;width:100%;height:auto}
+label{display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0;color:var(--muted)}
+input,select{background:#0a0d12;border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:12px;padding:3px 5px;width:68px;border-radius:3px}
+button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px 12px;font-family:var(--mono);font-weight:700;cursor:pointer}
+#fx-host{min-height:300px}
+.foot{padding:6px 14px 18px;color:var(--muted);font-size:11px}
+@media (max-width:1000px){.grid{grid-template-columns:1fr}.span2{grid-column:auto}}
+</style>
+</head>
+<body>
+<div class="bar"><span class="brand">ROUGHCV // ROUGH VOL MONITOR</span><span class="live" id="clock">LIVE</span><span class="mut" id="asof"></span>
+<nav><a href="/">Home</a><a href="/playground">Playground</a><a href="/accuracy">Accuracy</a><a href="/benchmarks">Benchmarks</a><a href="/docs">API</a></nav></div>
+<div class="tape"><div class="tape-inner" id="tape">loading markets&hellip;</div></div>
+<div class="grid">
+  <section class="p"><h3>MARKETS <small>rough Bergomi fit</small></h3><div class="b" style="padding:0">
+    <table><thead><tr><th>SYM</th><th>H</th><th>ETA</th><th>RHO</th><th>ATM VOL</th><th>RMSE</th><th>AGE</th></tr></thead><tbody id="mk"></tbody></table>
+    <p class="mut" style="padding:6px 10px;margin:0;font-size:11px">H is the roughness of volatility (0.5 = classical Brownian, lower = rougher). Fits use free delayed data; parameters only, never raw quotes.</p></div></section>
+  <section class="p"><h3><span id="sm-title">SMILE</span><small id="sm-meta"></small></h3><div class="b"><svg id="smile" viewBox="0 0 620 300"></svg></div></section>
+  <section class="p"><h3>ROUGHNESS H <small>95% interval</small></h3><div class="b"><svg id="gauge" viewBox="0 0 320 300"></svg></div></section>
+  <section class="p span2"><h3>AI SURFACE <small id="fx-meta">instant rough Bergomi model, today's parameters</small></h3><div class="b">
+    <div><label>H<input id="q-H"></label><label>eta<input id="q-eta"></label><label>rho<input id="q-rho"></label><label>xi<input id="q-xi"></label><label>T<input id="q-T" value="0.25"></label><button id="q-go">PRICE</button> <span class="mut" id="q-note"></span></div>
+    <div id="fx-host"></div><div id="q-out"></div></div></section>
+  <section class="p"><h3>AI ACCURACY <small id="acc-date"></small></h3><div class="b">
+    <table><thead><tr><th>MODEL</th><th>MEDIAN</th><th>IN BAND</th></tr></thead><tbody id="acc"></tbody></table>
+    <p class="mut" style="font-size:11px">Daily check against exact pricers on fresh random parameters. <a href="/accuracy">Details</a></p>
+    <h3 style="margin:10px -10px 6px;border-top:1px solid var(--border)">H HISTORY <small id="hh-sym"></small></h3>
+    <svg id="hist" viewBox="0 0 320 120"></svg>
+    <p class="mut" style="font-size:11px"><a id="ds" href="#">Download the open dataset (CSV)</a></p></div></section>
+</div>
+<div class="foot">Free, unofficial, delayed data for research and demonstration only. Not investment advice. roughcv is open source (Apache-2.0): <a href="https://github.com/mash30hue/roughcv">GitHub</a>.</div>
+<script>
+(function () {
+const BASE = "https://raw.githubusercontent.com/mash30hue/roughcv/live-data/live/out/";
+const SYMS = ["spx", "ndx", "efa", "eem", "gld", "slv", "uso", "btc", "eth"];
+const NS = "http://www.w3.org/2000/svg";
+const mk = (t, a, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+const $ = (id) => document.getElementById(id);
+const tparse = (s) => Date.parse(String(s).replace(" UTC", "Z").replace(" ", "T"));
+const age = (s) => { const m = (Date.now() - tparse(s)) / 60000; return m < 90 ? Math.round(m) + "m" : m < 2880 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+let data = [], sel = null, dataset = null;
+$("ds").href = BASE + "dataset/rough_vol_params.csv";
+setInterval(() => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; }, 1000);
+
+function atm(d) { const m = d.maturities[0].model; let j = 0; m.moneyness.forEach((k, i) => { if (Math.abs(Math.log(k)) < Math.abs(Math.log(m.moneyness[j]))) j = i; }); return m.iv[j]; }
+function xi0(d) { const v = Object.values(d.params.xi || {}); return typeof d.params.xi === "number" ? d.params.xi : v[0]; }
+
+function table() {
+  const tb = $("mk"); tb.replaceChildren();
+  data.forEach((d) => {
+    const tr = document.createElement("tr"); if (d === sel) tr.className = "sel";
+    const c = [d.symbol, d.params.H.toFixed(3), d.params.eta.toFixed(2), d.params.rho.toFixed(2), (100 * atm(d)).toFixed(1) + "%", d.rmse_vol_pts.toFixed(2), age(d.as_of_utc)];
+    c.forEach((v, i) => { const td = document.createElement("td"); td.textContent = v; if (i === 1) td.className = "amb"; if (i === 3) td.className = d.params.rho < 0 ? "dn" : "up"; if (i === 6) td.className = "mut"; tr.append(td); });
+    tr.onclick = () => select(d); tb.append(tr);
+  });
+  $("tape").innerHTML = data.map((d) => `<span><b class="amb">${d.symbol}</b> H ${d.params.H.toFixed(3)} <span class="${d.params.rho < 0 ? "dn" : "up"}">&rho; ${d.params.rho.toFixed(2)}</span> ATM ${(100 * atm(d)).toFixed(1)}%</span>`).join("");
+  const newest = data.map((d) => d.as_of_utc).sort().pop(); $("asof").textContent = newest ? "last fit " + newest : "";
+}
+
+function smile(d) {
+  const svg = $("smile"); svg.replaceChildren();
+  $("sm-title").textContent = d.symbol + " SMILE"; $("sm-meta").textContent = d.group + " · spot " + d.spot.toLocaleString() + " " + d.currency;
+  const W = 620, H = 300, L = 44, R = 10, T = 10, B = 30;
+  const ms = d.maturities.slice(0, 5);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  ms.forEach((m) => { m.market.moneyness.forEach((k) => { x0 = Math.min(x0, k); x1 = Math.max(x1, k); }); m.market.iv.concat(m.model.iv).forEach((v) => { y0 = Math.min(y0, v); y1 = Math.max(y1, v); }); });
+  y0 = Math.max(0, y0 - 0.02); y1 += 0.02;
+  const X = (k) => L + (Math.log(k) - Math.log(x0)) / (Math.log(x1) - Math.log(x0)) * (W - L - R), Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  for (let i = 0; i <= 4; i++) { const v = y0 + i * (y1 - y0) / 4; svg.append(mk("line", {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "#161c24"}), mk("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", fill: "#7d8792", "font-size": 10}, (100 * v).toFixed(0) + "%")); }
+  [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 2].filter((k) => k >= x0 && k <= x1).forEach((k) => svg.append(mk("text", {x: X(k), y: H - 10, "text-anchor": "middle", fill: "#7d8792", "font-size": 10}, k)));
+  const col = ["#f5a524", "#58a6ff", "#3fb950", "#f778ba", "#a371f7"];
+  ms.forEach((m, i) => {
+    const pts = m.model.moneyness.map((k, j) => [k, m.model.iv[j]]).filter((p) => p[0] >= x0 && p[0] <= x1);
+    const path = mk("path", {d: pts.map((p, j) => (j ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: col[i], "stroke-width": 1.8});
+    const len = 2000; path.setAttribute("stroke-dasharray", len); path.setAttribute("stroke-dashoffset", len);
+    path.animate([{strokeDashoffset: len}, {strokeDashoffset: 0}], {duration: 900 + 250 * i, fill: "forwards", easing: "ease-out"});
+    svg.append(path);
+    m.market.moneyness.forEach((k, j) => svg.append(mk("circle", {cx: X(k), cy: Y(m.market.iv[j]), r: 1.8, fill: col[i], opacity: .55})));
+    svg.append(mk("text", {x: W - R - 4, y: T + 12 + 13 * i, "text-anchor": "end", fill: col[i], "font-size": 10}, m.expiry + "  T=" + m.T.toFixed(2)));
+  });
+}
+
+function gauge() {
+  const svg = $("gauge"); svg.replaceChildren();
+  const W = 320, L = 44, R = 12, n = data.length, rowH = Math.min(30, 260 / Math.max(n, 1));
+  const X = (h) => L + (h / 0.5) * (W - L - R);
+  [0, 0.1, 0.2, 0.3, 0.4, 0.5].forEach((h) => svg.append(mk("line", {x1: X(h), x2: X(h), y1: 6, y2: 280, stroke: h === 0.5 ? "#2b3440" : "#141a22"}), mk("text", {x: X(h), y: 294, "text-anchor": "middle", fill: "#7d8792", "font-size": 10}, h.toFixed(1))));
+  svg.append(mk("text", {x: X(0.5) - 4, y: 16, "text-anchor": "end", fill: "#7d8792", "font-size": 9}, "Brownian"));
+  data.forEach((d, i) => {
+    const y = 20 + i * rowH + rowH / 2, iv = d.H_interval95 || [d.params.H, d.params.H];
+    svg.append(mk("text", {x: L - 6, y: y + 4, "text-anchor": "end", fill: d === sel ? "#f5a524" : "#d7dee6", "font-size": 11}, d.symbol));
+    svg.append(mk("line", {x1: X(iv[0]), x2: X(iv[1]), y1: y, y2: y, stroke: "#5a3f0a", "stroke-width": 5, "stroke-linecap": "round"}));
+    const c = mk("circle", {cx: X(0), cy: y, r: 4.5, fill: "#f5a524"}); svg.append(c);
+    c.animate([{cx: X(0)}, {cx: X(d.params.H)}], {duration: 1100, delay: 60 * i, fill: "forwards", easing: "cubic-bezier(.2,1.4,.4,1)"});
+  });
+}
+
+function history() {
+  const svg = $("hist"); svg.replaceChildren(); if (!dataset || !sel) return;
+  $("hh-sym").textContent = sel.symbol;
+  const rows = dataset.filter((r) => r.symbol === sel.symbol).sort((a, b) => tparse(a.as_of_utc) - tparse(b.as_of_utc));
+  if (rows.length < 2) { svg.append(mk("text", {x: 160, y: 64, "text-anchor": "middle", fill: "#7d8792", "font-size": 11}, rows.length ? "history starts today: 1 fit so far" : "no history yet")); return; }
+  const hs = rows.map((r) => +r.H), t = rows.map((r) => tparse(r.as_of_utc)), a = Math.min(...hs) - 0.01, b = Math.max(...hs) + 0.01;
+  const X = (x) => 30 + (x - t[0]) / (t[t.length - 1] - t[0]) * 280, Y = (h) => 10 + (1 - (h - a) / (b - a)) * 95;
+  svg.append(mk("path", {d: rows.map((r, i) => (i ? "L" : "M") + X(t[i]).toFixed(1) + " " + Y(hs[i]).toFixed(1)).join(""), stroke: "#f5a524", fill: "none", "stroke-width": 1.5}));
+  svg.append(mk("text", {x: 2, y: 14, fill: "#7d8792", "font-size": 9}, b.toFixed(2)), mk("text", {x: 2, y: 108, fill: "#7d8792", "font-size": 9}, a.toFixed(2)));
+}
+
+const BOX = {H: [0.02, 0.45], eta: [0.5, 4], rho: [-0.95, 0.5], xi: [0.01, 0.36], T: [0.02, 2]};
+function fillQuick(d) {
+  const v = {H: d.params.H, eta: d.params.eta, rho: d.params.rho, xi: xi0(d)}; let clipped = [];
+  for (const k in v) { const c = clamp(v[k], BOX[k][0], BOX[k][1]); if (Math.abs(c - v[k]) > 1e-9) clipped.push(k); $("q-" + k).value = +c.toFixed(4); }
+  $("q-note").textContent = (clipped.length ? clipped.join(", ") + " clipped to the AI's range · " : "") + "prefilled from " + d.symbol;
+}
+async function quick() {
+  const body = {strikes: [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2]};
+  for (const k of ["H", "eta", "rho", "xi", "T"]) body[k] = +$("q-" + k).value;
+  $("q-out").textContent = "pricing...";
+  try {
+    const r = await fetch("/v1/demo/instant-smile", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const j = await r.json(); if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "request rejected");
+    $("q-out").innerHTML = "<table><thead><tr><th>STRIKE</th>" + j.strikes.map((k) => "<th>" + k + "</th>").join("") + "</tr></thead><tbody><tr><td>IV</td>" + j.iv.map((v) => "<td>" + (100 * v).toFixed(2) + "%</td>").join("") + "</tr></tbody></table>";
+    $("fx-meta").textContent = j.model + " · " + (j.latency_ms != null ? j.latency_ms + " ms" : "");
+    document.dispatchEvent(new CustomEvent("roughcv:result", {detail: {path: "/v1/demo/instant-smile", body: body, data: j, host: $("fx-host")}}));
+  } catch (e) { $("q-out").textContent = "Error: " + e.message + " (the free server may be waking up; try again)"; }
+}
+$("q-go").onclick = quick;
+
+function select(d) { sel = d; table(); smile(d); gauge(); history(); fillQuick(d); quick(); }
+
+Promise.all(SYMS.map((s) => fetch(BASE + s + ".json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).catch(() => null))).then((arr) => {
+  data = arr.filter((d) => d && d.params && d.maturities && d.maturities.length);
+  if (!data.length) { $("mk").innerHTML = "<tr><td colspan=7>No fits published yet.</td></tr>"; return; }
+  table(); gauge();
+  if (document.readyState === "complete") select(data[0]); else window.addEventListener("load", () => select(data[0]), {once: true});
+});
+fetch(BASE + "dataset/rough_vol_params.csv", {cache: "no-store"}).then((r) => r.ok ? r.text() : "").then((t) => {
+  const lines = t.trim().split("\n"); if (lines.length < 2) return;
+  const h = lines[0].split(","); dataset = lines.slice(1).map((l) => { const c = l.split(","), o = {}; h.forEach((k, i) => o[k] = c[i]); return o; }); history();
+}).catch(() => {});
+fetch(BASE + "accuracy/latest.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
+  if (!j) return; $("acc-date").textContent = j.date_utc;
+  const names = {rough_bergomi: "rough Bergomi", rough_bergomi_curve: "fwd-curve", rough_heston: "rough Heston"};
+  $("acc").innerHTML = Object.entries(j.models).map(([k, m]) => `<tr><td>${names[k] || k}</td><td>${m.median_err_vol_pts.toFixed(3)}</td><td class="${m.coverage95_pct >= 90 ? "up" : "dn"}">${m.coverage95_pct.toFixed(1)}%</td></tr>`).join("");
+}).catch(() => {});
+})();
+</script>
+<script src="/result_fx.js" defer></script>
+<script src="/result_fx2.js" defer></script>
+</body>
+</html>

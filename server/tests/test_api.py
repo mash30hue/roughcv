@@ -244,6 +244,7 @@ def test_js_client_and_cors():
         "Access-Control-Request-Headers": "x-api-key,content-type"})
     assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "*"
     assert client.get("/accuracy").status_code == 200
+    assert client.get("/monitor").status_code == 200
 
 
 def test_instant_american(key):
