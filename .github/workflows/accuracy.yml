@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q numpy scipy
+      - run: pip install -q numpy scipy pandas yfinance
       - name: Keep everything already published
         run: |
           mkdir -p live/out
@@ -33,6 +33,9 @@ jobs:
         env:
           OMP_NUM_THREADS: "2"
         run: python live/accuracy_check.py
+      - name: Algo Lab signals and backtest (derived numbers only)
+        continue-on-error: true
+        run: python live/lab_signals.py
       - name: Publish to the live-data branch (single commit, history not kept)
         run: |
           cd live/out
@@ -40,6 +43,7 @@ jobs:
           mkdir -p live/out && mv *.json live/out/ 2>/dev/null || true
           [ -d dataset ] && mv dataset live/out/ || true
           [ -d accuracy ] && mv accuracy live/out/ || true
+          [ -d lab ] && mv lab live/out/ || true
           git add -A
           git -c user.name="roughcv-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "daily accuracy $(date -u +%F)"

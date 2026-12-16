@@ -48,6 +48,7 @@ jobs:
           mkdir -p live/out && mv *.json live/out/ 2>/dev/null || true
           [ -d dataset ] && mv dataset live/out/ || true
           [ -d accuracy ] && mv accuracy live/out/ || true
+          [ -d lab ] && mv lab live/out/ || true
           git add -A
           git -c user.name="roughcv-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "live smile fits $(date -u +%FT%RZ)"
