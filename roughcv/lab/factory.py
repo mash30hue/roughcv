@@ -61,6 +61,7 @@ def build_table(df, rough, naive, Hs, nus, horizon=21, cost_vol=0.5, include_tod
     f["vix_slope"] = g("vix3m") - f["vix"]
     f["vix9d_slope"] = f["vix"] - g("vix9d")
     f["vvix"] = g("vvix")
+    f["skew"] = g("skew")
     f["pnl"] = tr["pnl"].reindex(f.index)
     f["exit"] = tr["exit"].reindex(f.index)
     f = f.dropna(subset=["rough_fc", "iv"])
@@ -160,7 +161,8 @@ def search_rules(X, y, rng, generations=25, pop=60, max_terms=2, min_active=0.3,
 
 
 # --------------------------------------------------------------------- walk-forward
-EXPERTS = ("always short", "VIX curve filter", "gbm", "mlp", "rf", "ridge", "rules", "pooled", "flat")
+EXPERTS = ("always short", "VIX curve filter", "gbm", "mlp", "rf", "ridge", "rules", "pooled", "vrp timing", "vol managed",
+           "vvix guard", "skew guard", "trend", "drawdown control", "carry rank", "flat")
 
 
 def adaptive_weights(pnl_hist, eta=0.3, decay=0.95, share=0.2):
