@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>roughcv live accuracy and open rough-volatility dataset</title>
+<meta name="description" content="Daily public check of the roughcv AI pricing models against exact pricers, and a free daily dataset of rough Bergomi parameters fitted to world index, commodity and crypto option smiles.">
+<style>
+:root{--bg:#0b0d10;--panel:#12161c;--panel-alt:#0f1318;--border:#21262d;--border-strong:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--green:#3fb950;--amber:#d29922;--red:#f85149;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}html{background:var(--bg);color:var(--text);font-family:var(--font-sans);line-height:1.55}body{margin:0}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.topbar{border-bottom:1px solid var(--border)}.topbar .wrap{display:flex;justify-content:space-between;align-items:center;height:54px}
+.brand{font-family:var(--font-mono);font-weight:700;color:var(--text)}.nav{display:flex;gap:18px;font-size:.9rem}.nav a{color:var(--muted)}
+h1{font-size:1.9rem;margin:34px 0 10px;letter-spacing:-.02em}h2{font-size:1.25rem;margin:36px 0 10px}
+.muted{color:var(--muted)}.small{font-size:.85rem}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px;margin-top:14px}
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}th,td{padding:9px 12px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+th{font-family:var(--font-mono);font-size:.74rem;text-transform:uppercase;color:var(--muted);background:var(--panel-alt)}td:first-child,th:first-child{text-align:left}
+td{font-family:var(--font-mono)}
+pre{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;overflow-x:auto;font-size:.82rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px}.card b{display:block;font-family:var(--font-mono);font-size:1.2rem}.card span{color:var(--muted);font-size:.82rem}
+svg{display:block;width:100%;height:auto}
+.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}
+details summary{cursor:pointer;color:var(--accent);font-family:var(--font-mono);font-size:.85rem;margin-top:14px}
+footer{margin:40px 0;color:var(--muted);font-family:var(--font-mono);font-size:.8rem}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="brand" href="/">roughcv</a><nav class="nav"><a href="/">Home</a><a href="/playground">Playground</a><a href="/docs">API</a><a href="https://github.com/mash30hue/roughcv/tree/main/benchmarks" rel="noopener">Source</a></nav></div></header>
+<main class="wrap">
+<h1>Live accuracy and open data</h1>
+<p class="muted">Every day a GitHub Action draws fresh random parameters (seeded by the date, so any day can be reproduced) inside each AI model's trained range and compares the AI's implied vols and 95% bands with exact pricers. Nothing is cherry-picked: today's numbers are whatever came out.</p>
+<p class="small muted" id="acc-meta">Loading today's check&hellip;</p>
+<div class="table-wrap"><table><thead><tr><th>Model</th><th>Reference</th><th>Points</th><th>Median error</th><th>p95 error</th><th>Max error</th><th>Inside 95% band</th></tr></thead><tbody id="acc-body"></tbody></table></div>
+<h2>History</h2>
+<div class="panel"><svg id="acc-chart" viewBox="0 0 900 240" role="img" aria-label="Median error per day"></svg>
+<p class="small muted">Median error per day (vol points). Download: <a id="hist-link" href="#">history.csv</a></p></div>
+
+<h2>Open dataset: fitted rough-volatility parameters</h2>
+<p class="muted">Each live smile fit (S&amp;P 500, Nasdaq 100, developed and emerging markets, gold, silver, oil, Bitcoin and Ether) adds one row: H with its 95% interval, eta, rho, short and long forward variance, fit error and quote counts. Only fitted parameters are published, never raw quotes. Free to use with attribution (CITATION.cff in the repository).</p>
+<p><a class="btn" id="ds-link" href="#">Download rough_vol_params.csv</a></p>
+<div class="table-wrap"><table><thead><tr><th>As of (UTC)</th><th>Symbol</th><th>H</th><th>H 95%</th><th>eta</th><th>rho</th><th>xi short</th><th>xi long</th><th>RMSE (vol pts)</th></tr></thead><tbody id="ds-body"></tbody></table></div>
+<p class="small muted">Latest 20 rows shown. Free, unofficial data for research; not investment advice.</p>
+</main>
+<footer class="wrap">roughcv &middot; <a href="/">home</a> &middot; <a href="/benchmarks">benchmarks</a> &middot; <a href="https://github.com/mash30hue/roughcv">GitHub</a></footer>
+<script>
+(function () {
+"use strict";
+const BASE = "https://raw.githubusercontent.com/mash30hue/roughcv/live-data/live/out/";
+const REF = { rough_bergomi: "Monte Carlo, 20k paths", rough_bergomi_curve: "Monte Carlo with curve, 20k paths", rough_heston: "characteristic function" };
+const NAME = { rough_bergomi: "Rough Bergomi", rough_bergomi_curve: "Rough Bergomi + forward curve", rough_heston: "Rough Heston" };
+document.getElementById("hist-link").href = BASE + "accuracy/history.csv";
+document.getElementById("ds-link").href = BASE + "dataset/rough_vol_params.csv";
+function td(t) { const x = document.createElement("td"); x.textContent = t; return x; }
+fetch(BASE + "accuracy/latest.json", { cache: "no-store" }).then((r) => r.ok ? r.json() : Promise.reject()).then((d) => {
+  document.getElementById("acc-meta").textContent = "Check of " + d.date_utc + " (seed " + d.seed + ", " + d.sets_per_model + " random parameter sets per model).";
+  const tb = document.getElementById("acc-body");
+  Object.keys(d.models).forEach((k) => {
+    const m = d.models[k], tr = document.createElement("tr");
+    [NAME[k] || k, REF[k] || "", m.n_points, m.median_err_vol_pts.toFixed(3) + " vol pts", m.p95_err_vol_pts.toFixed(3), m.max_err_vol_pts.toFixed(3)].forEach((t) => tr.appendChild(td(String(t))));
+    const c = td(m.coverage95_pct.toFixed(1) + "%"); c.className = m.coverage95_pct >= 90 ? "ok" : "warn"; tr.appendChild(c);
+    tb.appendChild(tr);
+  });
+}).catch(() => { document.getElementById("acc-meta").textContent = "The first daily check has not been published yet."; });
+fetch(BASE + "accuracy/history.csv", { cache: "no-store" }).then((r) => r.ok ? r.text() : Promise.reject()).then((t) => {
+  const rows = t.trim().split("\n").slice(1).map((l) => l.split(","));
+  const svg = document.getElementById("acc-chart"), W = 900, Hh = 240, P = 40;
+  const days = Array.from(new Set(rows.map((r) => r[0]))).sort();
+  const ymax = Math.max(0.05, ...rows.map((r) => +r[3])) * 1.2;
+  const col = { rough_bergomi: "#58a6ff", rough_bergomi_curve: "#d29922", rough_heston: "#3fb950" };
+  const x = (i) => P + (W - 2 * P) * (days.length > 1 ? i / (days.length - 1) : 0.5), y = (v) => Hh - P + (-(Hh - 2 * P) * v / ymax);
+  let s = '<line x1="' + P + '" y1="' + (Hh - P) + '" x2="' + (W - P) + '" y2="' + (Hh - P) + '" stroke="#30363d"/>';
+  s += '<text x="' + P + '" y="' + (P - 12) + '" fill="#8b949e" font-size="12">max ' + ymax.toFixed(3) + ' vol pts</text>';
+  Object.keys(col).forEach((k, j) => {
+    const pts = rows.filter((r) => r[1] === k).map((r) => [days.indexOf(r[0]), +r[3]]);
+    if (!pts.length) return;
+    s += '<polyline fill="none" stroke="' + col[k] + '" stroke-width="2" points="' + pts.map((p) => x(p[0]) + "," + y(p[1])).join(" ") + '"/>';
+    pts.forEach((p) => { s += '<circle cx="' + x(p[0]) + '" cy="' + y(p[1]) + '" r="3" fill="' + col[k] + '"/>'; });
+    s += '<text x="' + (W - P - 220) + '" y="' + (P + 16 * j) + '" fill="' + col[k] + '" font-size="12">' + (NAME[k] || k) + '</text>';
+  });
+  svg.innerHTML = s;
+}).catch(() => {});
+fetch(BASE + "dataset/rough_vol_params.csv", { cache: "no-store" }).then((r) => r.ok ? r.text() : Promise.reject()).then((t) => {
+  const lines = t.trim().split("\n"), hdr = lines[0].split(","), idx = (n) => hdr.indexOf(n);
+  const tb = document.getElementById("ds-body");
+  lines.slice(1).slice(-20).reverse().forEach((l) => {
+    const c = l.split(","), tr = document.createElement("tr");
+    const f = (n, d) => { const v = parseFloat(c[idx(n)]); return isFinite(v) ? v.toFixed(d) : ""; };
+    [c[idx("as_of_utc")], c[idx("symbol")], f("H", 3), f("H_lo95", 3) + " to " + f("H_hi95", 3), f("eta", 2), f("rho", 2), f("xi_short", 4), f("xi_long", 4), f("rmse_vol_pts", 2)].forEach((v) => tr.appendChild(td(v)));
+    tb.appendChild(tr);
+  });
+}).catch(() => { document.getElementById("ds-body").innerHTML = "<tr><td colspan=9>The dataset starts with the next live fit.</td></tr>"; });
+})();
+</script>
+</body>
+</html>

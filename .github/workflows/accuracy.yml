@@ -1,0 +1,46 @@
+name: daily-accuracy
+
+# Public accuracy dashboard: every day, fresh random parameters, AI models vs exact pricers.
+# Results go to the live-data branch next to the live smile fits (same publishing as live.yml).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-smile
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy scipy
+      - name: Keep everything already published
+        run: |
+          mkdir -p live/out
+          git fetch -q origin live-data || true
+          git checkout origin/live-data -- live/out 2>/dev/null || true
+      - name: Accuracy check
+        env:
+          OMP_NUM_THREADS: "2"
+        run: python live/accuracy_check.py
+      - name: Publish to the live-data branch (single commit, history not kept)
+        run: |
+          cd live/out
+          git init -q -b live-data
+          mkdir -p live/out && mv *.json live/out/ 2>/dev/null || true
+          [ -d dataset ] && mv dataset live/out/ || true
+          [ -d accuracy ] && mv accuracy live/out/ || true
+          git add -A
+          git -c user.name="roughcv-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "daily accuracy $(date -u +%F)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" live-data
