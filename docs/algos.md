@@ -41,8 +41,14 @@ vol, momentum, and the market regime (VIX, VIX curve slopes, VVIX).
 
 Every daily run retrains all models on every finished month, so each new day of data changes what they learn.
 On top of that, the **adaptive** model ("AI: learning mode") blends the experts (always short, VIX curve filter,
-the four ML models, the rule writer and a flat "stand aside" option) with exponential weights on their realised,
-out-of-sample P&L, forgetting old trades (decay 0.95 per month) so it follows regime changes. Today's weights are
+the four ML models, the rule writer, the pooled model and a flat "stand aside" option) with exponential weights on
+their realised, out-of-sample P&L, forgetting old trades (decay 0.95 per month) so it follows regime changes, and
+always spreading 20% evenly so it never bets everything on one expert.
+
+The **pooled** model ("AI: pooled 8-market, risk-sized") is one gradient-boosted model trained on all eight markets
+at once (8x more data, P&L measured per vol point so markets are comparable). A second model predicts how big the
+move will be, and positions shrink when it expects large swings. It is retrained every January on the past only.
+Buying vol when it looks cheap (two-sided positions) was tested and lost money in every market, so it is not used. Today's weights are
 in `factory.json` under `assets.<SYM>.today.adaptive_weights`.
 
 The live record is in `live/out/lab/ledger.json` on the `live-data` branch: each day's decisions are stored before

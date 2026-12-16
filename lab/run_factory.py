@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from run_varswap import forecasts, load, rd  # noqa: E402
 
+from roughcv.lab.pooled import pooled_positions, prepare  # noqa: E402
 from roughcv.lab.factory import EXPERTS, build_table, deflated_sharpe, latest_decision, sharpe, walk_forward  # noqa: E402
 
 # symbol, name, group, price file, implied-vol index file (all Cboe vol indices via Yahoo)
@@ -37,11 +38,15 @@ def market(d):
     return m
 
 
-def run_asset(d, sym, price, vol, mkt):
+def prep_asset(d, sym, price, vol, mkt):
     df = load(d, price, vol, "VIX3M" if sym == "SPX" else None)
     rough, naive, Hs, nus = forecasts(df)
-    table = build_table(df, rough, naive, Hs, nus, mkt=mkt)
-    res, tri = walk_forward(table)
+    return (build_table(df, rough, naive, Hs, nus, mkt=mkt),
+            build_table(df, rough, naive, Hs, nus, include_today=True, mkt=mkt))
+
+
+def run_asset(table, table_today, pooled=None, pooled_today=None):
+    res, tri = walk_forward(table, extra=None if pooled is None else {"pooled": pooled})
     oos = [t["pnl"].mean() / t["pnl"].std(ddof=1) for t in res.values() if t["pnl"].std(ddof=1) > 0]
     n_models, sr_var = len(res), float(np.var(oos))
     out = {"n_decisions": len(table), "test_period": [str(res["gbm"]["entry"].iloc[0].date()), str(res["gbm"]["exit"].iloc[-1])[:10]],
@@ -55,13 +60,14 @@ def run_asset(d, sym, price, vol, mkt):
                             "deflated_sharpe_prob": round(deflated_sharpe(p, n_models, sr_var), 3),
                             "curve": {"exit": [str(x)[:10] for x in t["exit"]], "equity": np.round(eq, 2).tolist(),
                                       "pos": np.round(t["position"].to_numpy(), 2).tolist(), "pnl": np.round(p, 2).tolist()}}
-    ph = {k: res[k]["pnl"].to_numpy() for k in EXPERTS if k != "flat"}
+    ph = {k: res[k]["pnl"].to_numpy() for k in EXPERTS if k in res}
     ph["flat"] = np.zeros(len(res["gbm"]))
-    out["today"] = latest_decision(build_table(df, rough, naive, Hs, nus, include_today=True, mkt=mkt), pnl_hist=ph)
+    out["today"] = latest_decision(table_today, pnl_hist=ph,
+                                   extra_today=None if pooled_today is None else {"pooled": pooled_today})
     return out
 
 
-def portfolio(assets, models=("always short", "rules", "ensemble", "adaptive")):
+def portfolio(assets, models=("always short", "rules", "ensemble", "pooled", "adaptive")):
     """Equal-weight portfolio across assets, by calendar month of exit (only assets trading that month)."""
     out = {}
     for m in models:
@@ -78,12 +84,25 @@ def portfolio(assets, models=("always short", "rules", "ensemble", "adaptive")):
 
 def main(d):
     mkt = market(d)
-    assets = {}
+    assets, tabs, groups = {}, {}, {}
     for sym, name, group, price, vol in ASSETS:
         if not (os.path.exists(f"{d}/{price}.csv") and os.path.exists(f"{d}/{vol}.csv")):
             continue
         try:
-            a = run_asset(d, sym, price, vol, mkt)
+            tabs[sym] = prep_asset(d, sym, price, vol, mkt)
+            groups[sym] = group
+        except Exception as e:
+            print(sym, "failed:", type(e).__name__, e)
+    try:   # one model trained on all markets at once, with risk-based sizing
+        pooled, pooled_today = pooled_positions({s: (prepare(t, groups[s]), prepare(tt, groups[s])) for s, (t, tt) in tabs.items()})
+    except Exception as e:
+        print("pooled failed:", type(e).__name__, e)
+        pooled, pooled_today = {}, {}
+    for sym, name, group, price, vol in ASSETS:
+        if sym not in tabs:
+            continue
+        try:
+            a = run_asset(*tabs[sym], pooled.get(sym), pooled_today.get(sym))
         except Exception as e:  # one asset must not stop the rest
             print(sym, "failed:", type(e).__name__, e)
             continue
