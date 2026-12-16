@@ -690,7 +690,7 @@ const userT = body && isNum(body.T) ? body.T : null;
 const modelName = cleanPath.split("/").pop();
 const shell = createShell(
 host,
-isDemoSmile ? "3D Implied-Vol Surface · " + modelName : "3D Implied-Vol Ribbon · " + modelName,
+(["/v1/demo/instant-smile", "/v1/instant/rough-bergomi", "/v1/instant/rough-bergomi/curve"].indexOf(cleanPath) !== -1 ? "3D Implied-Vol Surface · " : "3D Implied-Vol Ribbon · ") + modelName,
 "3D visualization of implied volatility smile",
 (w) => (w < 560 ? 280 : 360),
 signal
@@ -698,8 +698,10 @@ signal
 
 const engine = createEngine3D(shell, { yaw: -0.64, pitch: 0.4, introDur: isDemoSmile ? 1.3 : 1.1 });
 
-// Non-demo endpoints never make extra calls: render 3D ribbon immediately
-if (!isDemoSmile) {
+// Rough Bergomi endpoints (and the curve model) build a full surface with a few extra instant calls
+// (about 0.15% of the free monthly quota); other models keep the ribbon.
+const surfacePaths = ["/v1/demo/instant-smile", "/v1/instant/rough-bergomi", "/v1/instant/rough-bergomi/curve"];
+if (surfacePaths.indexOf(cleanPath) === -1) {
 renderRibbonView(shell, engine, baseSlice, modelName, userT);
 return;
 }
@@ -712,7 +714,8 @@ const targetTs = [0.05, 0.1, 0.25, 0.5, 1, 1.5, 2];
 const S0 = body && isNum(body.S0) ? body.S0 : 1;
 /* Strikes per maturity on a standardised-moneyness grid z = log(K/F)/sqrt(xi T) in [-2.5, 2.5]:
    the surrogate only accepts |log(K/F)| <= 3 sqrt(xi T). Claude fix. */
-const xiS = body && isNum(body.xi) && body.xi > 0 ? body.xi : 0.04;
+const xiS = body && isNum(body.xi) && body.xi > 0 ? body.xi :
+  (body && Array.isArray(body.curve_xi) && body.curve_xi.length ? body.curve_xi.reduce((a, b) => a + Number(b), 0) / body.curve_xi.length : 0.04);
 const rS = body && isNum(body.r) ? body.r : 0;
 const zGrid = linspace(-2.5, 2.5, 21);
 const fwdOf = (T) => S0 * Math.exp(rS * T);
@@ -763,122 +766,98 @@ break;
 }
 
 shell.state.introStart = performance.now();
+/* Surface view, redesigned after Maheep's reference reel: dense smooth mesh, rainbow (turbo) colours, iso-vol
+   contour lines, and a surface that keeps GROWING: it builds out along maturity, holds, and rebuilds in a loop,
+   with the leading edge rising out of the floor. */
+const RF = 4;                                   // refinement factor along each axis (linear interpolation)
+const fine = (function () {
+const R0 = sortedRows.length, C0 = Math.min.apply(null, sortedRows.map((r) => r.pts.length));
+const rows = [];
+for (let r = 0; r < R0 - 1; r++) {
+const A = sortedRows[r].pts, B = sortedRows[r + 1].pts;
+for (let u = 0; u < (r === R0 - 2 ? RF + 1 : RF); u++) {
+const t = u / RF;
+const row = { T: sortedRows[r].T + (sortedRows[r + 1].T - sortedRows[r].T) * t, pts: [] };
+for (let c = 0; c < C0 - 1; c++) {
+for (let v = 0; v < (c === C0 - 2 ? RF + 1 : RF); v++) {
+const q = v / RF;
+const ka = A[c].k + (A[c + 1].k - A[c].k) * q, kb = B[c].k + (B[c + 1].k - B[c].k) * q;
+const ia = A[c].iv + (A[c + 1].iv - A[c].iv) * q, ib = B[c].iv + (B[c + 1].iv - B[c].iv) * q;
+row.pts.push({ k: ka + (kb - ka) * t, iv: ia + (ib - ia) * t });
+}
+}
+rows.push(row);
+}
+}
+return rows;
+})();
+function turbo(x, alpha) {                      // Google turbo colormap, polynomial fit
+x = clamp(x, 0, 1);
+const r = 0.1357 + x * (4.5974 - x * (42.3277 - x * (130.5887 - x * (150.5666 - x * 58.1375))));
+const g = 0.0914 + x * (2.1856 + x * (4.8052 - x * (14.0195 - x * (4.2109 + x * 2.7747))));
+const b = 0.1067 + x * (12.5925 - x * (60.1097 - x * (109.0745 - x * (88.5066 - x * 26.8183))));
+return "rgba(" + Math.round(255 * clamp(r, 0, 1)) + "," + Math.round(255 * clamp(g, 0, 1)) + "," + Math.round(255 * clamp(b, 0, 1)) + "," + alpha.toFixed(3) + ")";
+}
+const levels = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9].map((f) => ivRange[0] + f * (ivRange[1] - ivRange[0]));
 shell.state.onFrame = function (now) {
 return engine.renderScene(now, (elapsed, normBox, quadShade) => {
-const totalDur = 1.2;
-const R = sortedRows.length;
 const prims = [];
 const bounds = { x: xB, y: yB, z: zB };
-
-// Compute animated Z for each row (front-to-back stagger over 1.2s)
-const animRows = new Array(R);
-for (let r = 0; r < R; r++) {
-const delay = R > 1 ? 0.36 * (r / (R - 1)) : 0;
-const localP = easeOutCubic((elapsed - delay) / (totalDur - delay));
-const alpha = clamp(localP * 1.6, 0, 1);
-const wv = travelWave(elapsed, R > 1 ? r / (R - 1) : 0, totalDur + 0.3);
-const pts = sortedRows[r].pts.map((p) => ({
-k: p.k,
-iv: minIv + (p.iv - minIv) * easeOutBack(localP) + 0.05 * (ivRange[1] - minIv) * wv,
-rawIv: p.iv
-}));
-animRows[r] = { T: sortedRows[r].T, pts: pts, alpha: alpha, localP: localP, wave: wv };
-}
-
-// Surface quads & mesh lines
-for (let r = 0; r < R - 1; r++) {
-const r0 = animRows[r];
-const r1 = animRows[r + 1];
-const aAlpha = Math.min(r0.alpha, r1.alpha);
-if (aAlpha <= 0.01) continue;
-const cols = Math.min(r0.pts.length, r1.pts.length);
-for (let c = 0; c < cols - 1; c++) {
-const p00 = r0.pts[c];
-const p10 = r0.pts[c + 1];
-const p11 = r1.pts[c + 1];
-const p01 = r1.pts[c];
-const n00 = normBox([p00.k, r0.T, p00.iv], bounds);
-const n10 = normBox([p10.k, r0.T, p10.iv], bounds);
-const n11 = normBox([p11.k, r1.T, p11.iv], bounds);
-const n01 = normBox([p01.k, r1.T, p01.iv], bounds);
-const avgIv = (p00.rawIv + p10.rawIv + p11.rawIv + p01.rawIv) * 0.25;
-const ivNorm = (avgIv - ivRange[0]) / (ivRange[1] - ivRange[0] || 1);
+const FR = fine.length;
+const CYCLE = 9, BUILD = 3.2;
+const tc = reducedMotion() ? 99 : elapsed % CYCLE;
+const front = reducedMotion() ? 2 : easeOutCubic(tc / BUILD) * 1.25;   // build front position in [0, 1.25]
+const span = ivRange[1] - ivRange[0] || 1;
+const H = fine.map(function (row, r) {
+const pos = FR > 1 ? r / (FR - 1) : 0;
+const g = clamp((front - pos) / 0.25, 0, 1);                  // 0 ahead of the front, 1 behind it
+const e = easeOutBack(g);
+return row.pts.map((p) => minIv + (p.iv - minIv) * e);
+});
+for (let r = 0; r < FR - 1; r++) {
+const pos = r / Math.max(1, FR - 1);
+if (front - pos <= 0) continue;
+const a = fine[r], b = fine[r + 1];
+const C = Math.min(a.pts.length, b.pts.length);
+for (let c = 0; c < C - 1; c++) {
+const z00 = H[r][c], z10 = H[r][c + 1], z11 = H[r + 1][c + 1], z01 = H[r + 1][c];
+const n00 = normBox([a.pts[c].k, a.T, z00], bounds);
+const n10 = normBox([a.pts[c + 1].k, a.T, z10], bounds);
+const n11 = normBox([b.pts[c + 1].k, b.T, z11], bounds);
+const n01 = normBox([b.pts[c].k, b.T, z01], bounds);
+const raw = (a.pts[c].iv + a.pts[c + 1].iv + b.pts[c + 1].iv + b.pts[c].iv) * 0.25;
 const sh = quadShade(n00, n10, n11);
-prims.push({
-type: "quad",
-pts: [n00, n10, n11, n01],
-fill: (r0.wave + r1.wave) > 0.1 ? lerpColor(PAL.amber, PAL.white, 0.35 * (r0.wave + r1.wave), 0.8 * aAlpha) : lerpColor(PAL.accent, PAL.amber, clamp(ivNorm * sh, 0, 1), 0.72 * aAlpha),
-stroke: "rgba(13,17,23," + (0.45 * aAlpha).toFixed(3) + ")",
-width: 0.65
-});
+const col = turbo(0.08 + 0.84 * (raw - ivRange[0]) / span, 0.93);
+prims.push({ type: "quad", pts: [n00, n10, n11, n01], fill: turbo(0.08 + 0.84 * (raw - ivRange[0]) / span * (0.9 + 0.1 * sh), 0.93), stroke: col, width: 0.4 });
+// iso-vol contours (marching squares on this cell, raw values)
+const vals = [a.pts[c].iv, a.pts[c + 1].iv, b.pts[c + 1].iv, b.pts[c].iv];
+const nodes = [n00, n10, n11, n01];
+for (let L = 0; L < levels.length; L++) {
+const lv = levels[L], cut = [];
+for (let e2 = 0; e2 < 4; e2++) {
+const v0 = vals[e2], v1 = vals[(e2 + 1) % 4];
+if ((v0 - lv) * (v1 - lv) < 0) {
+const f = (lv - v0) / (v1 - v0), P = nodes[e2], Q = nodes[(e2 + 1) % 4];
+cut.push([P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f, P[2] + (Q[2] - P[2]) * f]);
 }
 }
-
-// Wireframe lines per maturity row
-for (let r = 0; r < R; r++) {
-const row = animRows[r];
-if (row.alpha <= 0.01) continue;
-for (let c = 0; c < row.pts.length - 1; c++) {
-const a = row.pts[c];
-const b = row.pts[c + 1];
-const ivNorm = (((a.rawIv + b.rawIv) * 0.5) - ivRange[0]) / (ivRange[1] - ivRange[0] || 1);
-prims.push({
-type: "line",
-pts: [normBox([a.k, row.T, a.iv], bounds), normBox([b.k, row.T, b.iv], bounds)],
-stroke: lerpColor(PAL.accent, PAL.amber, ivNorm, 0.9 * row.alpha),
-width: 1.2,
-bias: -0.01
-});
+if (cut.length >= 2) prims.push({ type: "line", pts: [cut[0], cut[1]], stroke: "rgba(255,255,255,0.45)", width: 0.8, bias: -0.004 });
 }
 }
-
-// Highlight user's own maturity row in white + 95% band in translucent purple
-const userP = easeOutCubic(elapsed / totalDur);
+}
+// user's own maturity slice in white, with its 95% band
+if (front > 1) {
 for (let c = 0; c < baseSliceZ.length - 1; c++) {
-const a = baseSliceZ[c];
-const b = baseSliceZ[c + 1];
-const za = minIv + (a.iv - minIv) * userP;
-const zb = minIv + (b.iv - minIv) * userP;
-prims.push({
-type: "line",
-pts: [normBox([a.k, highlightT, za], bounds), normBox([b.k, highlightT, zb], bounds)],
-stroke: PAL.white,
-width: 2.5,
-bias: -0.03
-});
-if (isNum(a.lo) && isNum(b.lo)) {
-const loa = minIv + (a.lo - minIv) * userP;
-const lob = minIv + (b.lo - minIv) * userP;
-prims.push({
-type: "line",
-pts: [normBox([a.k, highlightT, loa], bounds), normBox([b.k, highlightT, lob], bounds)],
-stroke: shadeHex(PAL.purple, 1.1, 0.72),
-width: 1.35,
-bias: -0.025
-});
-}
-if (isNum(a.hi) && isNum(b.hi)) {
-const hia = minIv + (a.hi - minIv) * userP;
-const hib = minIv + (b.hi - minIv) * userP;
-prims.push({
-type: "line",
-pts: [normBox([a.k, highlightT, hia], bounds), normBox([b.k, highlightT, hib], bounds)],
-stroke: shadeHex(PAL.purple, 1.1, 0.72),
-width: 1.35,
-bias: -0.025
-});
+const p0 = baseSliceZ[c], p1 = baseSliceZ[c + 1];
+prims.push({ type: "line", pts: [normBox([p0.k, highlightT, p0.iv], bounds), normBox([p1.k, highlightT, p1.iv], bounds)], stroke: PAL.white, width: 2.4, bias: -0.03 });
+if (isNum(p0.hi) && isNum(p1.hi)) prims.push({ type: "line", pts: [normBox([p0.k, highlightT, p0.hi], bounds), normBox([p1.k, highlightT, p1.hi], bounds)], stroke: "rgba(255,255,255,0.45)", width: 1, bias: -0.025 });
+if (isNum(p0.lo) && isNum(p1.lo)) prims.push({ type: "line", pts: [normBox([p0.k, highlightT, p0.lo], bounds), normBox([p1.k, highlightT, p1.lo], bounds)], stroke: "rgba(255,255,255,0.45)", width: 1, bias: -0.025 });
 }
 }
-
 return {
 prims: prims,
 bounds: bounds,
-labels: {
-xTitle: "log(K/F) / sqrt(xi T)",
-yTitle: "Maturity T",
-zTitle: "Implied Vol",
-zPct: true
-}
+labels: { xTitle: "log(K/F) / sqrt(xi T)", yTitle: "Maturity T", zTitle: "Implied Vol", zPct: true }
 };
 });
 };
@@ -898,9 +877,13 @@ const baseReq = Object.assign({}, body && typeof body === "object" ? body : {});
 Promise.all(
 targetTs.map((T) => {
 const reqBody = Object.assign({}, baseReq, { T: T, strikes: strikesFor(T) });
+let key = null;
+try { key = localStorage.getItem("roughcv_key"); } catch (_) {}
+const hdr = { "Content-Type": "application/json" };
+if (!isDemoSmile && key) hdr["X-API-Key"] = key;
 return fetch(cleanPath, {
 method: "POST",
-headers: { "Content-Type": "application/json" },
+headers: hdr,
 body: JSON.stringify(reqBody),
 signal: signal
 })
