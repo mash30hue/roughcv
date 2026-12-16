@@ -16,15 +16,17 @@ sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__fi
 from roughcv.lab import estimate_rfsv, garman_klass, rfsv_forecast_variance, summary, varswap_backtest  # noqa: E402
 
 
-def load(d):
-    def rd(name):
-        x = pd.read_csv(f"{d}/{name}.csv", skiprows=[1, 2], index_col=0, parse_dates=True)
-        return x
-    g = rd("GSPC")
+def rd(d, name):
+    return pd.read_csv(f"{d}/{name}.csv", skiprows=[1, 2], index_col=0, parse_dates=True)
+
+
+def load(d, price="GSPC", vol="VIX", vol3m="VIX3M"):
+    """Daily OHLC of `price` with its implied-vol index `vol` in column vix (the variance-swap strike)."""
+    g = rd(d, price)
     df = pd.DataFrame({"open": g["Open"], "high": g["High"], "low": g["Low"], "close": g["Close"]})
-    df["vix"] = rd("VIX")["Close"]
+    df["vix"] = rd(d, vol)["Close"]
     try:
-        df["vix3m"] = rd("VIX3M")["Close"]
+        df["vix3m"] = rd(d, vol3m)["Close"] if vol3m else np.nan
     except FileNotFoundError:
         df["vix3m"] = np.nan
     df = df.dropna(subset=["close", "vix"])

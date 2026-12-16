@@ -50,6 +50,13 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
 .big{font-size:22px;color:var(--amber);letter-spacing:.05em}
 .flash-up{animation:fu .6s}.flash-dn{animation:fd .6s}@keyframes fu{from{background:#123d1c}}@keyframes fd{from{background:#4a1714}}
 @media (max-width:1000px){.live3{grid-template-columns:1fr;height:auto}#replay{height:320px}}
+.picker{display:flex;gap:4px;flex-wrap:wrap;padding:8px 8px 0}.picker span{padding:3px 10px;border:1px solid var(--border);border-radius:3px;cursor:pointer;color:var(--muted);font-size:12px}
+.picker span.on{border-color:var(--amber);color:var(--amber)}
+.desks{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:8px;padding:8px}
+.desk{background:var(--panel);border:1px solid var(--border);border-radius:4px}.desk h3{margin:0;padding:7px 10px;font-size:11px;letter-spacing:.1em;color:var(--amber);border-bottom:1px solid var(--border);background:var(--head)}
+.drow{display:grid;grid-template-columns:52px 1fr 70px 86px;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid #12171e}
+.vb{position:relative;height:16px;background:#0a0d12;border-radius:2px}.vb i{position:absolute;top:0;height:8px;border-radius:2px}.vb i.f{background:#58a6ff;top:0}.vb i.m{background:#f5a524;top:8px}
+#heat td,#heat th{padding:5px 8px;text-align:center}#heat td:first-child{text-align:left}
 @media (max-width:1000px){.grid{grid-template-columns:1fr}.span2{grid-column:auto}}
 </style>
 </head>
@@ -86,19 +93,23 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
   <table><thead><tr><th>ASSET</th><th>H</th><th>ROUGH FORECAST 1M</th><th>REALISED 1M</th><th>IMPLIED</th><th>PREMIUM</th><th>VIEW</th><th>REGIME</th></tr></thead><tbody id="sig"></tbody></table>
   <p class="mut" style="padding:6px 10px;font-size:11px">Rough forecast: the Gatheral-Jaisson-Rosenbaum predictor of next-month realised volatility, with H and vol-of-vol re-estimated daily from 500 days of open/high/low/close data. Premium = implied vol index minus forecast. Research only, not investment advice.</p></div></section>
 </div></div>
-<div class="view" id="v-desks"><div class="cards3" id="desks"></div></div>
-<div class="view" id="v-algos"><div class="grid" style="grid-template-columns:2fr 1fr">
+<div class="view" id="v-desks"><div class="desks" id="desks"></div></div>
+<div class="view" id="v-algos"><div class="picker" id="fa-assets"></div><div class="grid" style="grid-template-columns:2fr 1fr">
   <section class="p"><h3>AI-GENERATED ALGOS, WALK-FORWARD <small id="fa-period"></small></h3><div class="b"><svg id="fa-eq" viewBox="0 0 760 340"></svg>
   <p class="mut" style="font-size:11px" id="fa-method"></p></div></section>
   <section class="p"><h3>TODAY'S DECISIONS <small id="fa-date"></small></h3><div class="b" style="padding:0">
   <table><thead><tr><th>MODEL</th><th>SELL VOL SIZE</th></tr></thead><tbody id="fa-today"></tbody></table>
-  <div class="mc" style="margin:8px;border-color:#5a3f0a"><b>Rule written by the AI today</b><p id="fa-rule"></p></div></div></section>
+  <div class="mc" style="margin:8px;border-color:#5a3f0a"><b>Rule written by the AI today</b><p id="fa-rule"></p>
+  <button id="fa-export" style="margin-top:6px">EXPORT ALGO (.py)</button> <span class="mut" style="font-size:11px">plain Python, no dependencies</span></div>
+  <div class="mc" style="margin:8px"><b>What the linear model weighs most</b><div id="fa-w"></div></div></div></section>
   <section class="p span2"><h3>OUT-OF-SAMPLE SCORECARD</h3><div class="b" style="padding:0"><table><thead><tr><th>MODEL</th><th>SHARPE</th><th>WORST MONTH</th><th>MAX DRAWDOWN</th><th>AVG SIZE</th><th>DEFLATED SHARPE</th><th>VERDICT</th></tr></thead><tbody id="fa-tab"></tbody></table></div></section>
-  <section class="p"><h3>HOW THE AI BUILDS ALGOS</h3><div class="b"><p style="line-height:1.5">Three models learn from 12 features (rough-vol forecast, volatility premium, VIX curve slope, roughness H, vol of vol, momentum...): gradient-boosted trees and a neural net size the position; a genetic search writes readable rules. Each is retrained every year on the past only, then trades the next year blind.</p></div></section>
+  <section class="p"><h3>HOW THE AI BUILDS ALGOS</h3><div class="b"><p style="line-height:1.5">Six AI models learn from 16 features (rough-vol forecast, volatility premium, roughness H, vol of vol, momentum, and market regime: VIX, VIX curve slopes, VVIX): gradient-boosted trees, a random forest, a neural net and a ridge model size the position; a genetic search writes readable rules; the ensemble averages them. Each is retrained every year on the past only, then trades the next year blind.</p></div></section>
 </div></div>
-<div class="view" id="v-backtest"><div class="grid" style="grid-template-columns:2fr 1fr">
-  <section class="p"><h3>S&amp;P 500 VARIANCE-SWAP STRATEGIES <small>cumulative P&amp;L, vol pts per unit vega</small></h3><div class="b"><svg id="eq" viewBox="0 0 760 340"></svg></div></section>
-  <section class="p"><h3>STATISTICS <small id="bt-period"></small></h3><div class="b" style="padding:0"><table><thead><tr><th>STRATEGY</th><th>SHARPE</th><th>WORST</th><th>2011+ SHARPE</th></tr></thead><tbody id="bt"></tbody></table>
+<div class="view" id="v-backtest"><div class="picker" id="bt-assets"></div><div class="grid" style="grid-template-columns:2fr 1fr">
+  <section class="p"><h3><span id="bt-title">ALL MODELS</span> <small>cumulative P&amp;L, vol pts per unit vega, walk-forward</small></h3><div class="b"><svg id="bt-eq" viewBox="0 0 760 340"></svg></div></section>
+  <section class="p"><h3>EQUAL-WEIGHT PORTFOLIO <small>all markets</small></h3><div class="b"><svg id="pf-eq" viewBox="0 0 380 260"></svg><table id="pf-tab"></table></div></section>
+  <section class="p span2"><h3>SHARPE BY MARKET AND MODEL <small>out of sample, after costs; green = beats always-sell-vol</small></h3><div class="b" style="padding:0;overflow-x:auto"><table id="heat"></table></div></section>
+  <section class="p"><h3>S&amp;P 500 FILTER STUDY <small id="bt-period"></small></h3><div class="b" style="padding:0"><table><thead><tr><th>STRATEGY</th><th>SHARPE</th><th>WORST</th><th>2011+</th></tr></thead><tbody id="bt"></tbody></table>
   <p class="mut" style="padding:6px 10px;font-size:11px" id="bt-method"></p></div></section>
 </div></div>
 <div class="view" id="v-models"><div class="cards3" id="models"></div></div>
@@ -225,7 +236,8 @@ document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + t.dataset.v));
   window.history.replaceState(null, "", "#" + t.dataset.v);
 });
-if (location.hash) { const t = document.querySelector('.tab[data-v="' + location.hash.slice(1) + '"]'); if (t) t.click(); }
+function fromHash() { if (location.hash) { const t = document.querySelector('.tab[data-v="' + location.hash.slice(1) + '"]'); if (t && !t.classList.contains("on")) t.click(); } }
+fromHash(); window.addEventListener("hashchange", fromHash);
 const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 const LAB = BASE + "lab/";
 fetch(LAB + "signals.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
@@ -237,65 +249,92 @@ fetch(LAB + "signals.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : n
 function desks(j) {
   const A = {}; (j ? j.assets : []).forEach((a) => { if (!a.error) A[a.symbol] = a; });
   const fit = {}; data.forEach((d) => fit[d.symbol] = d);
-  const line = (s) => { const a = A[s], f = fit[s]; if (!a && !f) return ""; let t = "<p><b class='amb' style='display:inline'>" + s + "</b> ";
-    if (a) t += "rough forecast " + a.forecast_vol_1m.toFixed(1) + "% vs " + (a.implied_vol == null ? "realised " + a.realised_vol_1m.toFixed(1) + "%" : "implied " + a.implied_vol.toFixed(1) + "% (" + esc(a.view) + ")") + ". ";
-    if (f) t += "Smile fit: H " + f.params.H.toFixed(3) + ", rho " + f.params.rho.toFixed(2) + (f.params.rho < -0.5 ? " (strong put skew)" : f.params.rho > 0 ? " (call skew)" : "") + ".";
-    return t + "</p>"; };
+  const FA = (FJ && FJ.assets) || {};
   const D = [
-    ["Volatility desk", ["SPX", "NDX", "RUT"], "Sells index variance only when the VIX curve slopes up; the rough forecast says how rich implied vol is."],
-    ["Commodities desk", ["GLD", "USO", "SLV"], "Watches the gold and oil vol indices against the rough forecast; commodity skews are flatter than equity skews."],
-    ["Crypto desk", ["BTC", "ETH"], "Crypto volatility is the roughest we measure (H near 0.03): shocks fade fast, so forecasts mean-revert quickly."],
-    ["Risk desk", [], "Greeks from the AI model, American exercise premia and a daily accuracy audit of every AI pricer."],
+    ["VOLATILITY DESK · INDICES", ["SPX", "NDX", "DJI", "RUT"], "Sells index variance when the AI ensemble says the premium is worth the crash risk."],
+    ["COMMODITIES DESK", ["GLD", "USO", "SLV"], "Gold and oil vol indices against the rough forecast; flatter skews than equities."],
+    ["SINGLE STOCKS DESK", ["AAPL", "AMZN", "GOOG"], "Single-stock vol indices: higher premium, bigger jumps around earnings."],
+    ["CRYPTO DESK", ["BTC", "ETH"], "The roughest volatility we measure (H near 0.03): shocks fade fast."],
   ];
-  $("desks").innerHTML = D.map(([n, syms, about]) => `<div class="mc"><b>${n}</b><p class="mut">${about}</p>${syms.map(line).join("") || ""}${n === "Risk desk" ? '<p><a href="/playground">Price, hedge and calibrate in the playground</a> · <a href="/accuracy">Today\'s accuracy audit</a></p>' : ""}</div>`).join("");
+  const mx = 80;
+  const row = (s) => { const a = A[s], f = fit[s], fa = FA[s]; if (!a && !f && !fa) return "";
+    const fc = a ? a.forecast_vol_1m : null, iv = a && a.implied_vol != null ? a.implied_vol : (fa ? fa.today.features.iv : null);
+    const ens = fa ? fa.today.positions.ensemble : null, sp = fa ? fa.models.ensemble.curve.equity : null;
+    let spark = ""; if (sp) { const lo = Math.min(...sp), hi = Math.max(...sp), n = sp.length; spark = `<svg viewBox="0 0 86 24" style="width:86px;height:24px"><path d="${sp.map((v, i) => (i ? "L" : "M") + (i / (n - 1) * 86).toFixed(1) + " " + (22 - (v - lo) / (hi - lo || 1) * 20).toFixed(1)).join("")}" fill="none" stroke="#ff7b72" stroke-width="1.3"/></svg>`; }
+    return `<div class="drow"><b class="amb">${s}</b><div><div class="vb">${fc != null ? `<i class="f" style="width:${Math.min(100, fc / mx * 100)}%"></i>` : ""}${iv != null ? `<i class="m" style="width:${Math.min(100, iv / mx * 100)}%"></i>` : ""}</div>
+      <div class="mut" style="font-size:10px">${fc != null ? "forecast " + fc.toFixed(1) + "%" : ""}${iv != null ? " · implied " + iv.toFixed(1) + "%" : ""}${a ? " · H " + a.H.toFixed(2) : f ? " · H " + f.params.H.toFixed(2) : ""}</div></div>
+      <div class="${ens > 0 ? "up" : "mut"}" style="font-size:11px">${ens == null ? "–" : ens > 0 ? "SELL " + (100 * ens).toFixed(0) + "%" : "ASIDE"}</div><div>${spark}</div></div>`; };
+  $("desks").innerHTML = D.map(([n, syms, about]) => `<div class="desk"><h3>${n}</h3><p class="mut" style="padding:6px 10px;margin:0;font-size:11px">${about}</p>
+    <div class="drow mut" style="font-size:10px"><span>MKT</span><span><span style="color:#58a6ff">&#9632;</span> rough forecast <span style="color:#f5a524">&#9632;</span> implied</span><span>AI TODAY</span><span>AI P&amp;L</span></div>${syms.map(row).join("")}</div>`).join("") +
+    `<div class="desk"><h3>RISK DESK</h3><div style="padding:10px;line-height:1.6">Greeks from the AI model, American exercise premia and a daily accuracy audit of every AI pricer.<br><a href="/playground">Price, hedge and calibrate</a> · <a href="/accuracy">Today's accuracy audit</a> · <a href="#models" onclick="document.querySelector('.tab[data-v=models]').click();return false">All models</a></div></div>`;
 }
 fetch(LAB + "backtest.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
   if (!j) { $("bt").innerHTML = "<tr><td colspan=4>Not published yet.</td></tr>"; return; }
   $("bt-period").textContent = j.period.join(" to "); $("bt-method").textContent = j.method;
   const R = j.results, names = Object.keys(R);
   $("bt").innerHTML = names.map((n) => `<tr><td>${esc(n)}</td><td>${R[n].all.sharpe.toFixed(2)}</td><td class="dn">${R[n].all.worst.toFixed(0)}</td><td>${R[n].from_2011.sharpe.toFixed(2)}</td></tr>`).join("");
-  const svg = $("eq"), W = 760, H = 340, L = 50, Rr = 160, T = 10, B = 26; svg.replaceChildren();
-  const keys = Object.keys(j.curves), col = ["#7d8792", "#58a6ff", "#f778ba", "#3fb950", "#a371f7", "#f5a524"];
-  let lo = 0, hi = 0, t0 = Infinity, t1 = -Infinity;
-  keys.forEach((k) => { const c = j.curves[k]; c.t = c.exit.map((d) => Date.parse(d)); lo = Math.min(lo, ...c.equity); hi = Math.max(hi, ...c.equity); t0 = Math.min(t0, c.t[0]); t1 = Math.max(t1, c.t[c.t.length - 1]); });
-  const X = (t) => L + (t - t0) / (t1 - t0) * (W - L - Rr), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  for (let i = 0; i <= 4; i++) { const v = lo + i * (hi - lo) / 4; svg.append(mk("line", {x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "#161c24"}), mk("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", fill: "#7d8792", "font-size": 10}, v.toFixed(0))); }
-  for (let y = 1995; y <= 2025; y += 5) { const t = Date.parse(y + "-01-01"); if (t > t0 && t < t1) svg.append(mk("text", {x: X(t), y: H - 8, "text-anchor": "middle", fill: "#7d8792", "font-size": 10}, y)); }
-  keys.forEach((k, i) => { const c = j.curves[k];
-    const p = mk("path", {d: c.t.map((t, m) => (m ? "L" : "M") + X(t).toFixed(1) + " " + Y(c.equity[m]).toFixed(1)).join(""), fill: "none", stroke: col[i % col.length], "stroke-width": k.indexOf("contango_filter_only") >= 0 ? 2.4 : 1.4});
-    p.setAttribute("stroke-dasharray", 4000); p.animate([{strokeDashoffset: 4000}, {strokeDashoffset: 0}], {duration: 1800 + 200 * i, fill: "forwards", easing: "ease-out"}); p.style.strokeDashoffset = 4000;
-    svg.append(p, mk("text", {x: W - Rr + 6, y: Y(c.equity[c.equity.length - 1]) + 4 + (i % 2 ? 6 : -6) * 0, fill: col[i % col.length], "font-size": 10}, k.replace(/_/g, " ").slice(0, 26)));
-  });
 }).catch(() => {});
 
-const NAMES = {"always short": "Always sell vol (baseline)", "VIX curve filter": "VIX curve filter (baseline)", gbm: "AI: gradient-boosted trees", mlp: "AI: neural network", rules: "AI: genetic rule writer"};
-function curves(svg, C, bold) {
-  const W = 760, H = 340, L = 50, Rr = 170, T = 10, B = 26; svg.replaceChildren();
-  const keys = Object.keys(C), col = ["#7d8792", "#58a6ff", "#3fb950", "#a371f7", "#f5a524", "#f778ba"];
+const NAMES = {"always short": "Always sell vol (baseline)", "VIX curve filter": "VIX curve filter (baseline)", gbm: "AI: gradient-boosted trees", mlp: "AI: neural network", rf: "AI: random forest", ridge: "AI: ridge (linear)", rules: "AI: genetic rule writer", ensemble: "AI: ensemble of 5"};
+const SHORT = {"always short": "Always short", "VIX curve filter": "Curve filter", gbm: "Trees", mlp: "Neural net", rf: "Forest", ridge: "Ridge", rules: "Rule writer", ensemble: "Ensemble"};
+function curves(svg, C, bold, W = 760, H = 340, Rr = 170) {
+  const L = 50, T = 10, B = 26; svg.replaceChildren();
+  const keys = Object.keys(C), col0 = ["#7d8792", "#58a6ff", "#3fb950", "#a371f7", "#f5a524", "#f778ba"], col = keys.map((k, i) => (typeof RCOL !== "undefined" && RCOL[k]) || col0[i % 6]);
   let lo = 0, hi = 0, t0 = Infinity, t1 = -Infinity;
   keys.forEach((k) => { const c = C[k]; c.t = c.exit.map((d) => Date.parse(d)); lo = Math.min(lo, ...c.equity); hi = Math.max(hi, ...c.equity); t0 = Math.min(t0, c.t[0]); t1 = Math.max(t1, c.t[c.t.length - 1]); });
   const X = (t) => L + (t - t0) / (t1 - t0) * (W - L - Rr), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   for (let i = 0; i <= 4; i++) { const v = lo + i * (hi - lo) / 4; svg.append(mk("line", {x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "#161c24"}), mk("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", fill: "#7d8792", "font-size": 10}, v.toFixed(0))); }
-  for (let y = 1995; y <= 2025; y += 5) { const t = Date.parse(y + "-01-01"); if (t > t0 && t < t1) svg.append(mk("text", {x: X(t), y: H - 8, "text-anchor": "middle", fill: "#7d8792", "font-size": 10}, y)); }
+  const step = (t1 - t0) / 3.15e10 > 14 ? 5 : 2;
+  for (let y = 1992; y <= 2026; y += 1) { if (y % step) continue; const t = Date.parse(y + "-01-01"); if (t > t0 && t < t1) svg.append(mk("text", {x: X(t), y: H - 8, "text-anchor": "middle", fill: "#7d8792", "font-size": 10}, y)); }
   const ends = [];
   keys.forEach((k, i) => { const c = C[k];
     const p = mk("path", {d: c.t.map((t, m) => (m ? "L" : "M") + X(t).toFixed(1) + " " + Y(c.equity[m]).toFixed(1)).join(""), fill: "none", stroke: col[i % col.length], "stroke-width": k === bold ? 2.6 : 1.4});
     p.setAttribute("stroke-dasharray", 4000); p.style.strokeDashoffset = 4000; p.animate([{strokeDashoffset: 4000}, {strokeDashoffset: 0}], {duration: 1800 + 250 * i, fill: "forwards", easing: "ease-out"});
     svg.append(p); ends.push([Y(c.equity[c.equity.length - 1]), k, col[i % col.length]]); });
-  ends.sort((a, b) => a[0] - b[0]); let last = -99; ends.forEach(([y, k, c]) => { y = Math.max(y, last + 13); last = y; svg.append(mk("text", {x: W - Rr + 6, y: y + 4, fill: c, "font-size": 10}, (NAMES[k] || k.replace(/_/g, " ")).slice(0, 28))); });
+  ends.sort((a, b) => a[0] - b[0]); let last = -99; ends.forEach(([y, k, c]) => { y = Math.max(y, last + 13); last = y; svg.append(mk("text", {x: W - Rr + 6, y: y + 4, fill: c, "font-size": 10}, (Rr < 120 ? (SHORT[k] || k) : (NAMES[k] || k.replace(/_/g, " "))).slice(0, 28))); });
 }
-fetch(LAB + "factory.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
-  if (!j) { $("fa-tab").innerHTML = "<tr><td colspan=7>The first factory run has not been published yet.</td></tr>"; return; }
-  $("fa-period").textContent = "trading " + j.test_period.join(" to "); $("fa-method").textContent = j.method;
+let FJ = null, faSym = "SPX", btSym = "SPX";
+function picker(el, cur, on) { const A = FJ.assets || {SPX: FJ};
+  el.innerHTML = Object.keys(A).map((k) => `<span data-s="${k}" class="${k === cur ? "on" : ""}">${k} <small class="mut">${esc(A[k].name || "")}</small></span>`).join("");
+  el.querySelectorAll("span").forEach((x) => x.onclick = () => on(x.dataset.s)); }
+function renderAlgos(sym) {
+  faSym = sym; const j = (FJ.assets || {})[sym] || FJ; picker($("fa-assets"), sym, renderAlgos);
+  $("fa-period").textContent = sym + " · trading " + j.test_period.join(" to "); $("fa-method").textContent = FJ.method || "";
   const M = j.models, C = {}; Object.keys(M).forEach((k) => C[k] = M[k].curve);
-  curves($("fa-eq"), C, "rules");
+  curves($("fa-eq"), C, "ensemble");
   const base = ["always short", "VIX curve filter"].filter((b) => M[b]), bS = Math.max(...base.map((b) => M[b].sharpe)), bW = Math.max(...base.map((b) => M[b].worst));
   $("fa-tab").innerHTML = Object.keys(M).map((k) => { const m = M[k], isB = base.includes(k);
     const v = isB ? ["baseline", "mut"] : m.deflated_sharpe_prob >= 0.95 && m.sharpe > bS ? ["PASS: beats both baselines", "up"] : m.deflated_sharpe_prob >= 0.95 && m.worst > bW ? ["smaller losses, not higher Sharpe", "amb"] : ["no clear edge", "mut"];
     return `<tr><td>${NAMES[k] || esc(k)}</td><td>${m.sharpe.toFixed(2)}</td><td class="dn">${m.worst.toFixed(0)}</td><td>${m.max_drawdown.toFixed(0)}</td><td>${m.avg_position.toFixed(2)}</td><td>${(100 * m.deflated_sharpe_prob).toFixed(1)}%</td><td class="${v[1]}">${v[0]}</td></tr>`; }).join("");
-  const t = j.today; $("fa-date").textContent = "close " + t.date;
+  const t = j.today; $("fa-date").textContent = sym + " · close " + t.date;
   $("fa-today").innerHTML = Object.keys(t.positions).map((k) => { const v = t.positions[k]; return `<tr><td>${NAMES[k] || esc(k)}</td><td class="${v > 0 ? "up" : "mut"}">${v > 0 ? (100 * v).toFixed(0) + "%" : "stand aside"}</td></tr>`; }).join("");
   $("fa-rule").textContent = t.rule + " (today: " + (t.positions.rules > 0 ? "ON" : "OFF") + ")";
+  const w = Object.entries(t.linear_weights || {}).sort((a, b) => b[1] - a[1]).slice(0, 5), wm = w.length ? w[0][1] || 1 : 1;
+  $("fa-w").innerHTML = w.map(([k, v]) => `<div style="display:flex;justify-content:space-between;font-size:11px"><span>${esc(k)}</span><span class="mut">${v.toFixed(2)}</span></div><div class="bar" style="margin:2px 0 5px"><i style="width:${(100 * v / wm).toFixed(0)}%"></i></div>`).join("");
+  $("fa-export").onclick = () => {
+    const f = Object.entries(t.features).map(([k, v]) => `    ${JSON.stringify(k)}: ${v == null ? "None" : v},`).join("\n");
+    const src = `"""AI-generated volatility algo for ${sym}, exported from the roughcv Terminal on ${t.date}.\n\nWritten by the genetic rule-search model, retrained on data up to that date.\nResearch only, not investment advice. Out-of-sample record: Sharpe ${j.models.rules.sharpe}, worst month ${j.models.rules.worst}.\nRefresh the features daily with roughcv: python lab/run_factory.py (see roughcv.lab.factory).\n"""\n\n${t.rule_code}\n\n# features at the ${t.date} close\nTODAY = {\n${f}\n}\n\nif __name__ == "__main__":\n    print("position:", decide(TODAY))\n`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([src], {type: "text/x-python"})); a.download = "roughcv_algo_" + sym + "_" + t.date + ".py"; a.click(); };
+}
+function renderBT(sym) {
+  btSym = sym; const A = FJ.assets || {SPX: FJ}, j = A[sym]; picker($("bt-assets"), sym, renderBT);
+  $("bt-title").textContent = sym + " " + (j.name || "") + " · " + j.test_period.join(" to ");
+  const C = {}; Object.keys(j.models).forEach((k) => C[k] = j.models[k].curve); curves($("bt-eq"), C, "ensemble");
+}
+function renderHeat() {
+  const A = FJ.assets || {SPX: FJ}, ms = Object.keys(A[Object.keys(A)[0]].models);
+  let h = "<thead><tr><th>MARKET</th>" + ms.map((m) => `<th>${SHORT[m] || m}</th>`).join("") + "</tr></thead><tbody>";
+  Object.keys(A).forEach((s) => { const M = A[s].models, b = M["always short"].sharpe;
+    h += `<tr><td><b class="amb">${s}</b> <span class="mut">${esc(A[s].name)}</span></td>` + ms.map((m) => { const v = M[m].sharpe, good = m !== "always short" && v > b + 0.1;
+      const bg = good ? `rgba(63,185,80,${Math.min(0.15 + (v - b) / 2, 0.6)})` : v < 0 ? "rgba(248,81,73,.18)" : "transparent";
+      return `<td style="background:${bg}">${v.toFixed(2)}</td>`; }).join("") + "</tr>"; });
+  $("heat").innerHTML = h + "</tbody>";
+  if (FJ.portfolio) { const P = FJ.portfolio, C = {}; Object.keys(P).forEach((k) => C[k] = P[k].curve); curves($("pf-eq"), C, "ensemble", 380, 260, 90);
+    $("pf-tab").innerHTML = "<thead><tr><th>PORTFOLIO</th><th>SHARPE</th><th>WORST</th></tr></thead>" + Object.keys(P).map((k) => `<tr><td>${SHORT[k] || k}</td><td>${P[k].sharpe.toFixed(2)}</td><td class="dn">${P[k].worst.toFixed(0)}</td></tr>`).join(""); }
+}
+fetch(LAB + "factory.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
+  if (!j) { $("fa-tab").innerHTML = "<tr><td colspan=7>The first factory run has not been published yet.</td></tr>"; return; }
+  FJ = j; renderAlgos("SPX"); renderBT("SPX"); renderHeat(); if (window._sig !== undefined) desks(window._sig);
 }).catch(() => {});
 
 // ---------- LIVE view: model feed (real AI calls), algo replay, algo side panel
@@ -319,7 +358,7 @@ async function feedTick() {
 setInterval(feedTick, 2200);
 let _warm = 0; const _w = setInterval(() => { if (++_warm > 6) clearInterval(_w); feedTick(); }, 450);
 let FAC = null, rpI = 0;
-const RCOL = {"always short": "#7d8792", "VIX curve filter": "#58a6ff", gbm: "#3fb950", mlp: "#a371f7", rules: "#f5a524"};
+const RCOL = {"always short": "#7d8792", "VIX curve filter": "#58a6ff", gbm: "#3fb950", mlp: "#a371f7", rf: "#79c0ff", ridge: "#d2a8ff", rules: "#f5a524", ensemble: "#ff7b72"};
 function drawReplay() {
   const cv = $("replay"); if (!FAC || !cv.offsetWidth) return;
   const dpr = window.devicePixelRatio || 1, W = cv.offsetWidth, H = cv.offsetHeight; if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
@@ -330,9 +369,9 @@ function drawReplay() {
   g.font = "10px ui-monospace,monospace"; g.fillStyle = "#7d8792"; g.strokeStyle = "#161c24";
   for (let i = 0; i <= 4; i++) { const v = lo + i * (hi - lo) / 4; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(v.toFixed(0), 4, Y(v) + 3); }
   const upto = Math.min(rpI, n - 1);
-  keys.forEach((k) => { const e = M[k].curve.equity; g.strokeStyle = RCOL[k] || "#888"; g.lineWidth = k === "rules" ? 2.4 : 1.2; g.beginPath();
+  keys.forEach((k) => { const e = M[k].curve.equity; g.strokeStyle = RCOL[k] || "#888"; g.lineWidth = k === "ensemble" ? 2.6 : 1.1; g.beginPath();
     for (let i = 0; i <= upto; i++) i ? g.lineTo(X(i), Y(e[i])) : g.moveTo(X(i), Y(e[i])); g.stroke();
-    g.fillStyle = RCOL[k]; g.beginPath(); g.arc(X(upto), Y(e[upto]), k === "rules" ? 4 : 2.5, 0, 7); g.fill(); });
+    g.fillStyle = RCOL[k] || "#888"; g.beginPath(); g.arc(X(upto), Y(e[upto]), k === "ensemble" ? 4 : 2.5, 0, 7); g.fill(); });
   g.strokeStyle = "rgba(245,165,36,.35)"; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(X(upto), T - 8); g.lineTo(X(upto), H - B); g.stroke(); g.setLineDash([]);
   const date = M.rules.curve.exit[upto]; g.fillStyle = "#f5a524"; g.font = "bold 18px ui-monospace,monospace"; g.fillText(date, L, 22);
   g.font = "10px ui-monospace,monospace"; g.fillStyle = "#7d8792"; g.fillText("cumulative P&L, vol pts per unit vega · replay of out-of-sample trading", L + 130, 20);
@@ -342,11 +381,11 @@ function side(i) {
   const M = FAC.models, el = $("algo-side"), last = i >= M.rules.curve.equity.length - 1;
   $("rp-date").textContent = last ? "TODAY" : M.rules.curve.exit[i];
   let h = "";
-  ["rules", "gbm", "mlp", "VIX curve filter", "always short"].forEach((k) => { const c = M[k].curve, pos = last ? FAC.today.positions[k] : c.pos[i], pnl = c.pnl[i];
+  ["ensemble", "rules", "gbm", "rf", "mlp", "ridge", "VIX curve filter", "always short"].filter((k) => M[k] && M[k].curve.pos).forEach((k) => { const c = M[k].curve, pos = last ? FAC.today.positions[k] : c.pos[i], pnl = c.pnl[i];
     h += `<div style="display:flex;justify-content:space-between"><span style="color:${RCOL[k]}">${esc(NAMES[k] || k)}</span><span class="${pnl >= 0 ? "up" : "dn"}">${last ? "" : (pnl >= 0 ? "+" : "") + pnl.toFixed(1)}</span></div><div class="bar"><i style="width:${(100 * pos).toFixed(0)}%;background:${RCOL[k]}"></i></div>`; });
   h += `<div class="mut" style="font-size:11px;margin-top:6px">bars: position size (sell vol) ${last ? "for today" : "that month"}; numbers: that month's P&L</div>`;
   h += `<div class="mc" style="margin-top:10px;border-color:#5a3f0a"><b>Rule the AI writes today</b><p>${esc(FAC.today.rule)}</p><p class="${FAC.today.positions.rules > 0 ? "up" : "mut"}">today: ${FAC.today.positions.rules > 0 ? "SELL VOL" : "STAND ASIDE"}</p></div>`;
-  h += `<div style="margin-top:10px" class="mut">Out-of-sample Sharpe</div>` + ["rules", "gbm", "mlp", "VIX curve filter", "always short"].map((k) => `<div style="display:flex;justify-content:space-between"><span>${esc(NAMES[k] || k)}</span><b>${M[k].sharpe.toFixed(2)}</b></div>`).join("");
+  h += `<div style="margin-top:10px" class="mut">Out-of-sample Sharpe</div>` + ["ensemble", "rules", "gbm", "rf", "mlp", "ridge", "VIX curve filter", "always short"].filter((k) => M[k]).map((k) => `<div style="display:flex;justify-content:space-between"><span>${esc(NAMES[k] || k)}</span><b>${M[k].sharpe.toFixed(2)}</b></div>`).join("");
   el.innerHTML = h;
 }
 fetch(LAB + "factory.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {

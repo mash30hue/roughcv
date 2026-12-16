@@ -25,36 +25,45 @@ from scipy.stats import norm
 
 from .backtest import varswap_backtest
 
-FEATURES = ["vix", "rough_fc", "naive_rv", "prem_rough", "prem_naive", "slope", "H", "nu",
-            "ret_1m", "ret_3m", "dvix_1m", "vix_pct_1y"]
-NICE = {"vix": "VIX", "rough_fc": "rough forecast", "naive_rv": "last-month realised vol",
-        "prem_rough": "VIX minus rough forecast", "prem_naive": "VIX minus last-month realised",
-        "slope": "VIX3M minus VIX", "H": "roughness H", "nu": "vol of vol", "ret_1m": "1-month return",
-        "ret_3m": "3-month return", "dvix_1m": "1-month VIX change", "vix_pct_1y": "VIX 1-year percentile"}
+FEATURES = ["iv", "rough_fc", "naive_rv", "prem_rough", "prem_naive", "H", "nu", "ret_1m", "ret_3m", "ret_12m",
+            "div_1m", "iv_pct_1y", "vix", "vix_slope", "vix9d_slope", "vvix"]
+NICE = {"iv": "implied vol", "rough_fc": "rough forecast", "naive_rv": "last-month realised vol",
+        "prem_rough": "implied minus rough forecast", "prem_naive": "implied minus last-month realised",
+        "H": "roughness H", "nu": "vol of vol", "ret_1m": "1-month return", "ret_3m": "3-month return",
+        "ret_12m": "12-month return", "div_1m": "1-month change in implied vol", "iv_pct_1y": "implied vol 1-year percentile",
+        "vix": "VIX", "vix_slope": "VIX3M minus VIX", "vix9d_slope": "VIX minus VIX9D", "vvix": "VVIX"}
 
 
-def build_table(df, rough, naive, Hs, nus, horizon=21, cost_vol=0.5, include_today=False):
+def build_table(df, rough, naive, Hs, nus, horizon=21, cost_vol=0.5, include_today=False, mkt=None):
     """One row per decision date: features known at the close and the realised short-variance P&L.
+
+    df: close (+ open/high/low) and `vix` = the asset's own implied-vol index (the swap strike).
+    mkt: optional market-wide series (columns vix, vix3m, vix9d, vvix) used as regime features for every asset.
     With include_today, the last close is added as a row with pnl NaN (today's decision)."""
     tr = varswap_backtest(df, pd.Series(1.0, df.index), horizon=horizon, cost_vol=cost_vol).set_index("entry")
-    close, vix = df["close"], df["vix"]
+    close, iv = df["close"], df["vix"]
     idx = tr.index.append(pd.Index([df.index[-1]])) if include_today and df.index[-1] not in tr.index else tr.index
     f = pd.DataFrame(index=idx)
-    f["vix"] = vix.reindex(f.index)
+    f["iv"] = iv.reindex(f.index)
     f["rough_fc"] = rough.ffill().reindex(f.index)
     f["naive_rv"] = naive.ffill().reindex(f.index)
-    f["prem_rough"] = f["vix"] - f["rough_fc"]
-    f["prem_naive"] = f["vix"] - f["naive_rv"]
-    f["slope"] = (df["vix3m"] - vix).reindex(f.index)
+    f["prem_rough"] = f["iv"] - f["rough_fc"]
+    f["prem_naive"] = f["iv"] - f["naive_rv"]
     f["H"] = Hs.ffill().reindex(f.index)
     f["nu"] = nus.ffill().reindex(f.index)
-    f["ret_1m"] = np.log(close / close.shift(21)).reindex(f.index)
-    f["ret_3m"] = np.log(close / close.shift(63)).reindex(f.index)
-    f["dvix_1m"] = (vix - vix.shift(21)).reindex(f.index)
-    f["vix_pct_1y"] = vix.rolling(252).apply(lambda x: (x[:-1] < x[-1]).mean(), raw=True).reindex(f.index)
+    for k, n in (("ret_1m", 21), ("ret_3m", 63), ("ret_12m", 252)):
+        f[k] = np.log(close / close.shift(n)).reindex(f.index)
+    f["div_1m"] = (iv - iv.shift(21)).reindex(f.index)
+    f["iv_pct_1y"] = iv.rolling(252).apply(lambda x: (x[:-1] < x[-1]).mean(), raw=True).reindex(f.index)
+    m = mkt if mkt is not None else pd.DataFrame(index=df.index)
+    g = lambda c: (m[c] if c in m else pd.Series(np.nan, index=m.index)).ffill().reindex(f.index)  # noqa: E731
+    f["vix"] = g("vix")
+    f["vix_slope"] = g("vix3m") - f["vix"]
+    f["vix9d_slope"] = f["vix"] - g("vix9d")
+    f["vvix"] = g("vvix")
     f["pnl"] = tr["pnl"].reindex(f.index)
     f["exit"] = tr["exit"].reindex(f.index)
-    f = f.dropna(subset=["rough_fc"])
+    f = f.dropna(subset=["rough_fc", "iv"])
     return f if include_today else f.dropna(subset=["pnl"])
 
 
@@ -96,6 +105,15 @@ def rule_text(rule):
     if not rule:
         return "always sell 1-month variance"
     return "sell 1-month variance when " + " AND ".join(f"{NICE[f]} {op} {t:.3g}" for f, op, t in rule)
+
+
+def rule_code(rule, name="algo"):
+    """Python source for a rule: def decide(f) -> position (1 = sell 1-month variance, 0 = stand aside)."""
+    cond = " and ".join(f"f[{feat!r}] {op} {thr!r}" for feat, op, thr in rule) or "True"
+    doc = rule_text(rule)
+    return (f'def {name}(f):\n    """{doc}.\n\n    f: dict of features at today\'s close (see roughcv.lab.factory.FEATURES).\n'
+            f'    Returns the position: 1.0 = sell 1-month variance, 0.0 = stand aside."""\n'
+            f'    try:\n        return 1.0 if ({cond}) else 0.0\n    except (KeyError, TypeError):\n        return 0.0\n')
 
 
 def search_rules(X, y, rng, generations=25, pop=60, max_terms=2, min_active=0.3, penalty=0.05):
@@ -142,7 +160,7 @@ def search_rules(X, y, rng, generations=25, pop=60, max_terms=2, min_active=0.3,
 
 
 # --------------------------------------------------------------------- walk-forward
-def walk_forward(table, start_train=96, retrain=12, seed=0):
+def walk_forward(table, start_train=60, retrain=12, seed=0):
     """Returns dict model -> DataFrame(entry, exit, position, pnl, rule) and the trial statistics."""
     from sklearn.ensemble import HistGradientBoostingRegressor
     from sklearn.neural_network import MLPRegressor
@@ -151,7 +169,9 @@ def walk_forward(table, start_train=96, retrain=12, seed=0):
     rng = np.random.default_rng(seed)
     X, y = table[FEATURES], table["pnl"].to_numpy(float)
     n = len(table)
-    out = {k: [] for k in ("always short", "VIX curve filter", "gbm", "mlp", "rules")}
+    from sklearn.ensemble import RandomForestRegressor
+    from sklearn.linear_model import Ridge
+    out = {k: [] for k in ("always short", "VIX curve filter", "gbm", "mlp", "rf", "ridge", "rules", "ensemble")}
     trials, n_searches = [], 0
     for s in range(start_train, n, retrain):
         tr, te = slice(0, s), slice(s, min(s + retrain, n))
@@ -163,16 +183,22 @@ def walk_forward(table, start_train=96, retrain=12, seed=0):
         Xtr_f, Xte_f = Xtr.fillna(med), Xte.fillna(med)
         mlp = make_pipeline(StandardScaler(), MLPRegressor(hidden_layer_sizes=(16, 8), alpha=1e-2, max_iter=2000,
                                                            random_state=seed)).fit(Xtr_f, ytr)
+        rf = RandomForestRegressor(n_estimators=200, max_depth=4, min_samples_leaf=10, random_state=seed,
+                                   n_jobs=1).fit(Xtr_f, ytr)
+        ridge = make_pipeline(StandardScaler(), Ridge(alpha=10.0)).fit(Xtr_f, ytr)
         rule, tried = search_rules(Xtr, ytr, rng)
         trials += tried
         n_searches += 1
         pos = {
             "always short": np.ones(len(Xte)),
-            "VIX curve filter": np.where(Xte["slope"].fillna(1.0).to_numpy() >= 0, 1.0, 0.0),
+            "VIX curve filter": np.where(Xte["vix_slope"].fillna(1.0).to_numpy() >= 0, 1.0, 0.0),
             "gbm": np.clip(gbm.predict(Xte) / scale, 0, 1),
             "mlp": np.clip(mlp.predict(Xte_f) / scale, 0, 1),
+            "rf": np.clip(rf.predict(Xte_f) / scale, 0, 1),
+            "ridge": np.clip(ridge.predict(Xte_f) / scale, 0, 1),
             "rules": _rule_mask(Xte, rule).astype(float),
         }
+        pos["ensemble"] = np.mean([pos[k] for k in ("gbm", "mlp", "rf", "ridge", "rules")], axis=0)
         for k, p in pos.items():
             for j, (idx, row) in enumerate(Xte.iterrows()):
                 out[k].append((idx, table["exit"].iloc[te].iloc[j], float(p[j]), float(p[j] * y[te][j]),
@@ -198,14 +224,21 @@ def latest_decision(table_with_today, seed=0):
     rule, _ = search_rules(X, y, rng)
     gbm = HistGradientBoostingRegressor(max_depth=3, max_iter=150, learning_rate=0.05, min_samples_leaf=15,
                                         random_state=seed).fit(X, y)
+    from sklearn.ensemble import RandomForestRegressor
+    from sklearn.linear_model import Ridge
     med = X.median().fillna(0.0)
+    Xf, Xtf = X.fillna(med), Xt.fillna(med)
     mlp = make_pipeline(StandardScaler(), MLPRegressor(hidden_layer_sizes=(16, 8), alpha=1e-2, max_iter=2000,
-                                                       random_state=seed)).fit(X.fillna(med), y)
+                                                       random_state=seed)).fit(Xf, y)
+    rf = RandomForestRegressor(n_estimators=200, max_depth=4, min_samples_leaf=10, random_state=seed, n_jobs=1).fit(Xf, y)
+    ridge = make_pipeline(StandardScaler(), Ridge(alpha=10.0)).fit(Xf, y)
     feats = {k: (None if pd.isna(v) else round(float(v), 4)) for k, v in today[FEATURES].iloc[0].items()}
-    return {"date": str(today.index[0].date()), "features": feats,
-            "positions": {"always short": 1.0,
-                          "VIX curve filter": 1.0 if (feats["slope"] is None or feats["slope"] >= 0) else 0.0,
-                          "gbm": round(float(np.clip(gbm.predict(Xt)[0] / scale, 0, 1)), 2),
-                          "mlp": round(float(np.clip(mlp.predict(Xt.fillna(med))[0] / scale, 0, 1)), 2),
-                          "rules": float(_rule_mask(Xt, rule)[0])},
-            "rule": rule_text(rule)}
+    c = lambda v: round(float(np.clip(v / scale, 0, 1)), 2)  # noqa: E731
+    pos = {"always short": 1.0,
+           "VIX curve filter": 1.0 if (feats["vix_slope"] is None or feats["vix_slope"] >= 0) else 0.0,
+           "gbm": c(gbm.predict(Xt)[0]), "mlp": c(mlp.predict(Xtf)[0]), "rf": c(rf.predict(Xtf)[0]),
+           "ridge": c(ridge.predict(Xtf)[0]), "rules": float(_rule_mask(Xt, rule)[0])}
+    pos["ensemble"] = round(float(np.mean([pos[k] for k in ("gbm", "mlp", "rf", "ridge", "rules")])), 2)
+    imp = dict(zip(FEATURES, np.round(np.abs(ridge[-1].coef_), 3).tolist()))
+    return {"date": str(today.index[0].date()), "features": feats, "positions": pos,
+            "rule": rule_text(rule), "rule_code": rule_code(rule, "decide"), "linear_weights": imp}

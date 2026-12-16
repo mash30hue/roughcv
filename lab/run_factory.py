@@ -1,6 +1,6 @@
-"""Run the AI strategy factory on S&P 500 variance (walk-forward) and print/save the results.
+"""Run the AI strategy factory on every asset with an implied-vol index (walk-forward) and save the results.
 
-Usage: python lab/run_factory.py DATA_DIR   (GSPC.csv, VIX.csv, VIX3M.csv as for run_varswap.py)
+Usage: python lab/run_factory.py DATA_DIR   (Yahoo CSVs named by ticker without ^, e.g. GSPC.csv, VIX.csv)
 """
 from __future__ import annotations
 
@@ -9,25 +9,43 @@ import os
 import sys
 
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from run_varswap import forecasts, load  # noqa: E402
+from run_varswap import forecasts, load, rd  # noqa: E402
 
 from roughcv.lab.factory import build_table, deflated_sharpe, latest_decision, sharpe, walk_forward  # noqa: E402
 
+# symbol, name, group, price file, implied-vol index file (all Cboe vol indices via Yahoo)
+ASSETS = [("SPX", "S&P 500", "Indices", "GSPC", "VIX"), ("NDX", "Nasdaq 100", "Indices", "NDX", "VXN"),
+          ("DJI", "Dow Jones", "Indices", "DJI", "VXD"), ("GLD", "Gold", "Commodities", "GLD", "GVZ"),
+          ("USO", "Crude oil", "Commodities", "USO", "OVX"), ("AAPL", "Apple", "Stocks", "AAPL", "VXAPL"),
+          ("AMZN", "Amazon", "Stocks", "AMZN", "VXAZN"), ("GOOG", "Alphabet", "Stocks", "GOOG", "VXGOG")]
+TICKERS = {"GSPC": "^GSPC", "VIX": "^VIX", "VIX3M": "^VIX3M", "VIX9D": "^VIX9D", "VVIX": "^VVIX", "NDX": "^NDX",
+           "VXN": "^VXN", "DJI": "^DJI", "VXD": "^VXD", "GLD": "GLD", "GVZ": "^GVZ", "USO": "USO", "OVX": "^OVX",
+           "AAPL": "AAPL", "VXAPL": "^VXAPL", "AMZN": "AMZN", "VXAZN": "^VXAZN", "GOOG": "GOOG", "VXGOG": "^VXGOG"}
 
-def main(d):
-    df = load(d)
+
+def market(d):
+    m = pd.DataFrame({"vix": rd(d, "VIX")["Close"]})
+    for c, f in (("vix3m", "VIX3M"), ("vix9d", "VIX9D"), ("vvix", "VVIX")):
+        try:
+            m[c] = rd(d, f)["Close"]
+        except FileNotFoundError:
+            m[c] = np.nan
+    return m
+
+
+def run_asset(d, sym, price, vol, mkt):
+    df = load(d, price, vol, "VIX3M" if sym == "SPX" else None)
     rough, naive, Hs, nus = forecasts(df)
-    table = build_table(df, rough, naive, Hs, nus)
+    table = build_table(df, rough, naive, Hs, nus, mkt=mkt)
     res, tri = walk_forward(table)
+    oos = [t["pnl"].mean() / t["pnl"].std(ddof=1) for t in res.values() if t["pnl"].std(ddof=1) > 0]
+    n_models, sr_var = len(res), float(np.var(oos))
     out = {"n_decisions": len(table), "test_period": [str(res["gbm"]["entry"].iloc[0].date()), str(res["gbm"]["exit"].iloc[-1])[:10]],
            "rules_tried_per_search": tri["n_trials"], "models": {}}
-    # Walk-forward results are already out of sample, so the only selection left is picking the best of
-    # these models: deflate every Sharpe for that many trials (Bailey and Lopez de Prado).
-    oos = [t["pnl"].mean() / t["pnl"].std(ddof=1) for t in res.values()]
-    n_models, sr_var = len(res), float(np.var(oos))
     for k, t in res.items():
         p = t["pnl"].to_numpy()
         eq = np.cumsum(p)
@@ -35,17 +53,47 @@ def main(d):
                             "worst": round(float(p.min()), 1), "max_drawdown": round(float(np.max(np.maximum.accumulate(eq) - eq)), 1),
                             "avg_position": round(float(t["position"].mean()), 2),
                             "deflated_sharpe_prob": round(deflated_sharpe(p, n_models, sr_var), 3),
-                            "last_rule": t["rule"].iloc[-1] if k == "rules" else "",
                             "curve": {"exit": [str(x)[:10] for x in t["exit"]], "equity": np.round(eq, 2).tolist(),
-                                      "pos": np.round(t["position"].to_numpy(), 2).tolist(),
-                                      "pnl": np.round(p, 2).tolist()}}
-    out["today"] = latest_decision(build_table(df, rough, naive, Hs, nus, include_today=True))
+                                      "pos": np.round(t["position"].to_numpy(), 2).tolist(), "pnl": np.round(p, 2).tolist()}}
+    out["today"] = latest_decision(build_table(df, rough, naive, Hs, nus, include_today=True, mkt=mkt))
+    return out
+
+
+def portfolio(assets, models=("always short", "rules", "ensemble")):
+    """Equal-weight portfolio across assets, by calendar month of exit (only assets trading that month)."""
+    out = {}
+    for m in models:
+        frames = [pd.Series(a["models"][m]["curve"]["pnl"], index=pd.to_datetime(a["models"][m]["curve"]["exit"]).to_period("M"))
+                  .groupby(level=0).sum() for a in assets.values()]
+        s = pd.concat(frames, axis=1).sort_index().mean(axis=1)
+        p = s.to_numpy()
+        eq = np.cumsum(p)
+        out[m] = {"sharpe": round(sharpe(p), 2), "worst": round(float(p.min()), 1),
+                  "max_drawdown": round(float(np.max(np.maximum.accumulate(eq) - eq)), 1),
+                  "curve": {"exit": [str(x) + "-28" for x in s.index], "equity": np.round(eq, 2).tolist()}}
+    return out
+
+
+def main(d):
+    mkt = market(d)
+    assets = {}
+    for sym, name, group, price, vol in ASSETS:
+        if not (os.path.exists(f"{d}/{price}.csv") and os.path.exists(f"{d}/{vol}.csv")):
+            continue
+        try:
+            a = run_asset(d, sym, price, vol, mkt)
+        except Exception as e:  # one asset must not stop the rest
+            print(sym, "failed:", type(e).__name__, e)
+            continue
+        a.update(name=name, group=group, implied_index="^" + vol)
+        assets[sym] = a
+        m = a["models"]
+        print(f"{sym:5s} {a['test_period']}  " + "  ".join(f"{k} {m[k]['sharpe']:.2f}/{m[k]['worst']:.0f}" for k in m))
+    out = dict(assets["SPX"]) if "SPX" in assets else {}
+    out["assets"] = assets
+    out["portfolio"] = portfolio(assets)
+    print("portfolio", {k: (v["sharpe"], v["worst"]) for k, v in out["portfolio"].items()})
     json.dump(out, open(os.path.join(d, "factory_results.json"), "w"), indent=1)
-    for k, v in out["models"].items():
-        print(f"{k:18s} sharpe {v['sharpe']:5.2f} worst {v['worst']:7.1f} maxDD {v['max_drawdown']:6.1f} "
-              f"avgpos {v['avg_position']:.2f} DSR {v['deflated_sharpe_prob']}  {v['last_rule']}")
-    print(out["test_period"], "rules tried per search", out["rules_tried_per_search"])
-    print("today", json.dumps(out["today"]))
 
 
 if __name__ == "__main__":

@@ -107,8 +107,15 @@ def main():
     tmp = os.path.join(OUT, "_tmp")
     os.makedirs(tmp, exist_ok=True)
     try:
-        for tk, fn in (("^GSPC", "GSPC"), ("^VIX", "VIX"), ("^VIX3M", "VIX3M")):
-            d = fetch(tk)
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lab"))
+        from run_factory import TICKERS
+        for fn, tk in TICKERS.items():
+            try:
+                d = fetch(tk)
+            except Exception:
+                continue
+            if d is None or not len(d):
+                continue
             d.index.name = "Date"
             with open(os.path.join(tmp, fn + ".csv"), "w") as fh:   # same layout as yfinance CSVs (2 extra header rows)
                 fh.write("Price," + ",".join(d.columns) + "\nTicker" + "," * len(d.columns) + "\nDate" + "," * len(d.columns) + "\n")
@@ -130,9 +137,10 @@ def main():
             rf.main(tmp)
         fac = json.load(open(os.path.join(tmp, "factory_results.json")))
         json.dump({"as_of_utc": now, **fac,
-                   "method": "Walk-forward on S&P 500 1-month variance swaps: every model is retrained each year on the "
-                             "past only and trades the next 12 months; 0.5 vol pt costs; the deflated Sharpe probability "
-                             "corrects for picking the best of the models shown. P&L in vol points per unit vega."},
+                   "method": "Walk-forward on 1-month variance swaps struck at each market's Cboe implied-vol index: every model "
+                             "is retrained each year on the past only (first 5 years for training) and trades the next 12 months; "
+                             "0.5 vol pt costs; the deflated Sharpe probability corrects for picking the best of the models "
+                             "shown. P&L in vol points per unit vega."},
                   open(os.path.join(OUT, "factory.json"), "w"), indent=1)
         json.dump({"as_of_utc": now, **res, "curves": curves,
                    "method": "1-month S&P 500 variance swaps struck at the VIX, 0.5 vol pt cost, non-overlapping, "
