@@ -16,4 +16,4 @@ from .sde import SDE, VolterraGaussian, estimate
 __all__ = ["AmericanResult", "price_american", "DualResult", "dual_upper_bound", "american_bs", "bermudan_bs", "european_bs", "neural_hedge_features", "nsd", "nsd_width", "stopped_payoff", "RoughBergomi", "RoughHeston", "price", "CVResult", "SDE", "VolterraGaussian", "estimate", "Heston", "spectral_features", "price_heston", "simulate_tilted", "optimal_tilt", "log_mgf",
            "HawkesProcess", "HawkesFitResult", "fit_hawkes", "hawkes_features", "estimate_hawkes",
            "hawkes_features_batch", "simulate_batch"]
-__version__ = "1.8.0"
+__version__ = "1.8.1"
