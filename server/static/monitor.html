@@ -65,7 +65,7 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
 <div class="bar"><span class="brand">ROUGHCV TERMINAL</span><span class="live" id="clock">LIVE</span><span class="mut" id="asof"></span>
 <nav><a href="/">Home</a><a href="/playground">Playground</a><a href="/accuracy">Accuracy</a><a href="/benchmarks">Benchmarks</a><a href="/docs">API</a></nav></div>
 <div class="tape"><div class="tape-inner" id="tape">loading markets&hellip;</div></div>
-<div class="tabs" id="tabs"><span class="tab on" data-v="live">LIVE</span><span class="tab" data-v="markets">MARKETS</span><span class="tab" data-v="signals">SIGNALS</span><span class="tab" data-v="desks">DESKS</span><span class="tab" data-v="algos">AI ALGOS</span><span class="tab" data-v="backtest">BACKTEST</span><span class="tab" data-v="models">MODELS</span></div>
+<div class="tabs" id="tabs"><span class="tab on" data-v="live">LIVE</span><span class="tab" data-v="markets">MARKETS</span><span class="tab" data-v="signals">SIGNALS</span><span class="tab" data-v="desks">DESKS</span><span class="tab" data-v="algos">AI ALGOS</span><span class="tab" data-v="backtest">BACKTEST</span><span class="tab" data-v="learning">LEARNING</span><span class="tab" data-v="models">MODELS</span></div>
 <div class="view on" id="v-live"><div class="live3">
   <section class="p"><h3>MODEL FEED <small id="feed-rate">live AI pricing calls</small></h3><div class="b" style="min-height:0;flex:1"><div id="feed"></div></div></section>
   <section class="p"><h3><span class="tab on" id="m-now" style="padding:2px 8px">LIVE NOW</span><span class="tab" id="m-rp" style="padding:2px 8px">REPLAY 2000&ndash;TODAY</span> <small id="rp-label"></small></h3><div class="b" style="padding:4px;min-height:0;flex:1;overflow:auto"><div id="now"></div><canvas id="replay" style="display:none"></canvas></div></section>
@@ -113,6 +113,7 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
   <section class="p"><h3>S&amp;P 500 FILTER STUDY <small id="bt-period"></small></h3><div class="b" style="padding:0"><table><thead><tr><th>STRATEGY</th><th>SHARPE</th><th>WORST</th><th>2011+</th></tr></thead><tbody id="bt"></tbody></table>
   <p class="mut" style="padding:6px 10px;font-size:11px" id="bt-method"></p></div></section>
 </div></div>
+<div class="view" id="v-learning"><section class="p"><h3>LEARNING MODE <small>how much each strategy is trusted today, learnt from its real P&amp;L</small></h3><div class="b" id="learn" style="overflow:auto"><p class="mut">loading&hellip;</p></div></section></div>
 <div class="view" id="v-models"><div class="cards3" id="models"></div></div>
 <div class="foot">Free, unofficial, delayed data for research and demonstration only. Not investment advice. roughcv is open source (Apache-2.0): <a href="https://github.com/mash30hue/roughcv">GitHub</a>.</div>
 <script>
@@ -421,8 +422,24 @@ async function loadNow() {
   if (fac && fac.models && fac.models.rules.curve.pos && !FAC) { FAC = fac; const n = fac.models.rules.curve.equity.length;
     setInterval(() => { if (MODE !== "rp" || document.hidden || !$("v-live").classList.contains("on")) return; rpI = rpI >= n - 1 + 25 ? 0 : rpI + 1; drawReplay(); }, 110);
     window.addEventListener("resize", drawReplay); side(1e9); }
-  drawNow();
+  drawNow(); drawLearn();
 }
+
+// ---------- LEARNING view: today's learning-mode weights per market
+function drawLearn() {
+  const F = NOWJ.fac; if (!F || !F.assets) return;
+  const syms = Object.keys(F.assets), W = {}; syms.forEach((s) => W[s] = (F.assets[s].today || {}).adaptive_weights || {});
+  const keys = [...new Set(syms.flatMap((s) => Object.keys(W[s])))];
+  if (!keys.length) { $("learn").innerHTML = "<p class='mut'>Weights appear after the next daily run.</p>"; return; }
+  const avg = (k) => syms.reduce((a, s) => a + (W[s][k] || 0), 0) / syms.length; keys.sort((a, b) => avg(b) - avg(a));
+  const cell = (v) => `<td style="text-align:left"><div class="bar" style="width:70px;display:inline-block;vertical-align:middle"><i style="width:${Math.min(100, 100 * v / 0.5).toFixed(0)}%;background:${v > 0.15 ? "#3fb950" : v > 0.06 ? "#f5a524" : "#30363d"}"></i></div> ${(100 * v).toFixed(0)}%</td>`;
+  let h = `<table><tr><th>strategy</th>${syms.map((s) => `<th style="text-align:left">${esc(s)}</th>`).join("")}</tr>`;
+  keys.forEach((k) => { h += `<tr><td style="color:${RCOL[k] || "#c9d1d9"}">${esc(k === "flat" ? "Stand aside (cash)" : NAMES[k] || k)}</td>${syms.map((s) => cell(W[s][k] || 0)).join("")}</tr>`; });
+  h += `<tr><td><b>Learning mode position today</b></td>${syms.map((s) => { const v = ((F.assets[s].today || {}).positions || {}).adaptive; return `<td style="text-align:left"><b class="${v > 0.25 ? "up" : "mut"}">${v == null ? "–" : (100 * v).toFixed(0) + "% sell vol"}</b></td>`; }).join("")}</tr></table>`;
+  h += `<p class="mut" style="font-size:11px;margin-top:8px">Weights come from each strategy's realised out-of-sample P&amp;L, recent months counting more (decay 0.95), with 20% always spread evenly. They update after every closed trade and every run retrains the AI models on the newest data. Data as of ${esc((F.as_of_utc || "").slice(0, 16))} UTC.</p>`;
+  $("learn").innerHTML = h;
+}
+setInterval(drawLearn, 5000);
 loadNow(); setInterval(loadNow, 300000); setInterval(() => { if (MODE === "now") drawNow(); }, 1000);
 const MODELS = [
   ["Rough Bergomi smile fitter", "Fits H, eta, rho and the forward-variance curve to option smiles.", "live", "/v1/calibrate/rough-bergomi"],
