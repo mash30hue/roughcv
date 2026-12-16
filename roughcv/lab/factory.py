@@ -160,6 +160,38 @@ def search_rules(X, y, rng, generations=25, pop=60, max_terms=2, min_active=0.3,
 
 
 # --------------------------------------------------------------------- walk-forward
+EXPERTS = ("always short", "VIX curve filter", "gbm", "mlp", "rf", "ridge", "rules", "flat")
+
+
+def adaptive_weights(pnl_hist, eta=1.0, decay=0.95):
+    """Learning mode: exponentially weighted (Hedge) trust in each expert from its realised P&L.
+
+    pnl_hist: dict expert -> array of past realised P&L (closed trades only, oldest first).
+    decay < 1 forgets old trades so the weights follow regime changes. Returns dict expert -> weight.
+    """
+    keys = list(pnl_hist)
+    n = len(pnl_hist[keys[0]]) if keys else 0
+    if n == 0:
+        return {k: 1.0 / len(keys) for k in keys}
+    allp = np.concatenate([np.asarray(pnl_hist[k], float) for k in keys])
+    sd = float(np.std(allp)) or 1.0
+    disc = decay ** np.arange(n - 1, -1, -1)
+    score = np.array([float(np.sum(disc * np.asarray(pnl_hist[k], float))) / sd for k in keys])
+    w = np.exp(eta * (score - score.max()))
+    w /= w.sum()
+    return dict(zip(keys, w.tolist()))
+
+
+def adaptive_positions(pos_by_expert, pnl_by_expert, **kw):
+    """Causal pass over trades: position j uses weights learnt from trades 0..j-1 (all closed before j's entry)."""
+    n = len(next(iter(pos_by_expert.values())))
+    out = np.zeros(n)
+    for j in range(n):
+        w = adaptive_weights({k: pnl_by_expert[k][:j] for k in pos_by_expert}, **kw)
+        out[j] = sum(w[k] * pos_by_expert[k][j] for k in pos_by_expert)
+    return out
+
+
 def walk_forward(table, start_train=60, retrain=12, seed=0):
     """Returns dict model -> DataFrame(entry, exit, position, pnl, rule) and the trial statistics."""
     from sklearn.ensemble import HistGradientBoostingRegressor
@@ -204,6 +236,13 @@ def walk_forward(table, start_train=60, retrain=12, seed=0):
                 out[k].append((idx, table["exit"].iloc[te].iloc[j], float(p[j]), float(p[j] * y[te][j]),
                                rule_text(rule) if k == "rules" else ""))
     res = {k: pd.DataFrame(v, columns=["entry", "exit", "position", "pnl", "rule"]) for k, v in out.items()}
+    # learning mode: an online-weighted blend of every expert, updated after each closed trade
+    yy = y[start_train:]
+    pos_e = {k: res[k]["position"].to_numpy() for k in EXPERTS if k != "flat"}
+    pos_e["flat"] = np.zeros(len(yy))
+    pnl_e = {k: v * yy for k, v in pos_e.items()}
+    ap = adaptive_positions(pos_e, pnl_e)
+    res["adaptive"] = res["ensemble"].assign(position=ap, pnl=ap * yy, rule="")
     # trial Sharpes are annualised; convert to per-period for the deflated Sharpe
     # deflated Sharpe inputs: distinct rules per search (the selection the rule model makes each time),
     # with the dispersion of their in-sample Sharpes (per period)
@@ -211,8 +250,11 @@ def walk_forward(table, start_train=60, retrain=12, seed=0):
     return res, {"n_trials": max(2, round(len(trials) / max(n_searches, 1))), "sr_var": float(np.var(per)) if len(per) > 1 else 0.0}
 
 
-def latest_decision(table_with_today, seed=0):
-    """Train every model on all finished periods and decide today's position (last row of the table)."""
+def latest_decision(table_with_today, seed=0, pnl_hist=None):
+    """Train every model on all finished periods and decide today's position (last row of the table).
+
+    pnl_hist (expert -> realised out-of-sample P&L) switches on learning mode: an "adaptive" position that
+    blends the experts by their track record, updated after every closed trade."""
     from sklearn.ensemble import HistGradientBoostingRegressor
     from sklearn.neural_network import MLPRegressor
     from sklearn.pipeline import make_pipeline
@@ -240,5 +282,10 @@ def latest_decision(table_with_today, seed=0):
            "ridge": c(ridge.predict(Xtf)[0]), "rules": float(_rule_mask(Xt, rule)[0])}
     pos["ensemble"] = round(float(np.mean([pos[k] for k in ("gbm", "mlp", "rf", "ridge", "rules")])), 2)
     imp = dict(zip(FEATURES, np.round(np.abs(ridge[-1].coef_), 3).tolist()))
-    return {"date": str(today.index[0].date()), "features": feats, "positions": pos,
+    extra = {}
+    if pnl_hist:
+        w = adaptive_weights(pnl_hist)
+        pos["adaptive"] = round(float(sum(w[k] * (0.0 if k == "flat" else pos[k]) for k in w)), 2)
+        extra["adaptive_weights"] = {k: round(v, 3) for k, v in w.items()}
+    return {**extra, "date": str(today.index[0].date()), "features": feats, "positions": pos,
             "rule": rule_text(rule), "rule_code": rule_code(rule, "decide"), "linear_weights": imp}

@@ -36,3 +36,14 @@ vol, momentum, and the market regime (VIX, VIX curve slopes, VVIX).
   "no clear edge" as noise.
 * Selling volatility loses big in crashes. Use the worst-month and drawdown columns to size, and paper-trade
   first with a real data feed.
+
+## Learning mode
+
+Every daily run retrains all models on every finished month, so each new day of data changes what they learn.
+On top of that, the **adaptive** model ("AI: learning mode") blends the experts (always short, VIX curve filter,
+the four ML models, the rule writer and a flat "stand aside" option) with exponential weights on their realised,
+out-of-sample P&L, forgetting old trades (decay 0.95 per month) so it follows regime changes. Today's weights are
+in `factory.json` under `assets.<SYM>.today.adaptive_weights`.
+
+The live record is in `live/out/lab/ledger.json` on the `live-data` branch: each day's decisions are stored before
+the outcome is known and scored a month later. This is the honest test; the backtest only says what would have happened.

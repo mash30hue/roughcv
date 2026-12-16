@@ -275,7 +275,7 @@ fetch(LAB + "backtest.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : 
   $("bt").innerHTML = names.map((n) => `<tr><td>${esc(n)}</td><td>${R[n].all.sharpe.toFixed(2)}</td><td class="dn">${R[n].all.worst.toFixed(0)}</td><td>${R[n].from_2011.sharpe.toFixed(2)}</td></tr>`).join("");
 }).catch(() => {});
 
-const NAMES = {"always short": "Always sell vol (baseline)", "VIX curve filter": "VIX curve filter (baseline)", gbm: "AI: gradient-boosted trees", mlp: "AI: neural network", rf: "AI: random forest", ridge: "AI: ridge (linear)", rules: "AI: genetic rule writer", ensemble: "AI: ensemble of 5"};
+const NAMES = {"always short": "Always sell vol (baseline)", "VIX curve filter": "VIX curve filter (baseline)", gbm: "AI: gradient-boosted trees", mlp: "AI: neural network", rf: "AI: random forest", ridge: "AI: ridge (linear)", rules: "AI: genetic rule writer", ensemble: "AI: ensemble of 5", adaptive: "AI: learning mode (self-weighting)"};
 const SHORT = {"always short": "Always short", "VIX curve filter": "Curve filter", gbm: "Trees", mlp: "Neural net", rf: "Forest", ridge: "Ridge", rules: "Rule writer", ensemble: "Ensemble"};
 function curves(svg, C, bold, W = 760, H = 340, Rr = 170) {
   const L = 50, T = 10, B = 26; svg.replaceChildren();
@@ -358,7 +358,7 @@ async function feedTick() {
 setInterval(feedTick, 2200);
 let _warm = 0; const _w = setInterval(() => { if (++_warm > 6) clearInterval(_w); feedTick(); }, 450);
 let FAC = null, rpI = 0;
-const RCOL = {"always short": "#7d8792", "VIX curve filter": "#58a6ff", gbm: "#3fb950", mlp: "#a371f7", rf: "#79c0ff", ridge: "#d2a8ff", rules: "#f5a524", ensemble: "#ff7b72"};
+const RCOL = {"always short": "#7d8792", "VIX curve filter": "#58a6ff", gbm: "#3fb950", mlp: "#a371f7", rf: "#79c0ff", ridge: "#d2a8ff", rules: "#f5a524", ensemble: "#ff7b72", adaptive: "#ffd33d"};
 function drawReplay() {
   const cv = $("replay"); if (!FAC || !cv.offsetWidth) return;
   const dpr = window.devicePixelRatio || 1, W = cv.offsetWidth, H = cv.offsetHeight; if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
@@ -381,11 +381,11 @@ function side(i) {
   const M = FAC.models, el = $("algo-side"), last = i >= M.rules.curve.equity.length - 1;
   $("rp-date").textContent = last ? "TODAY" : M.rules.curve.exit[i];
   let h = "";
-  ["ensemble", "rules", "gbm", "rf", "mlp", "ridge", "VIX curve filter", "always short"].filter((k) => M[k] && M[k].curve.pos).forEach((k) => { const c = M[k].curve, pos = last ? FAC.today.positions[k] : c.pos[i], pnl = c.pnl[i];
+  ["adaptive", "ensemble", "rules", "gbm", "rf", "mlp", "ridge", "VIX curve filter", "always short"].filter((k) => M[k] && M[k].curve.pos).forEach((k) => { const c = M[k].curve, pos = last ? FAC.today.positions[k] : c.pos[i], pnl = c.pnl[i];
     h += `<div style="display:flex;justify-content:space-between"><span style="color:${RCOL[k]}">${esc(NAMES[k] || k)}</span><span class="${pnl >= 0 ? "up" : "dn"}">${last ? "" : (pnl >= 0 ? "+" : "") + pnl.toFixed(1)}</span></div><div class="bar"><i style="width:${(100 * pos).toFixed(0)}%;background:${RCOL[k]}"></i></div>`; });
   h += `<div class="mut" style="font-size:11px;margin-top:6px">bars: position size (sell vol) ${last ? "for today" : "that month"}; numbers: that month's P&L</div>`;
   h += `<div class="mc" style="margin-top:10px;border-color:#5a3f0a"><b>Rule the AI writes today</b><p>${esc(FAC.today.rule)}</p><p class="${FAC.today.positions.rules > 0 ? "up" : "mut"}">today: ${FAC.today.positions.rules > 0 ? "SELL VOL" : "STAND ASIDE"}</p></div>`;
-  h += `<div style="margin-top:10px" class="mut">Out-of-sample Sharpe</div>` + ["ensemble", "rules", "gbm", "rf", "mlp", "ridge", "VIX curve filter", "always short"].filter((k) => M[k]).map((k) => `<div style="display:flex;justify-content:space-between"><span>${esc(NAMES[k] || k)}</span><b>${M[k].sharpe.toFixed(2)}</b></div>`).join("");
+  h += `<div style="margin-top:10px" class="mut">Out-of-sample Sharpe</div>` + ["adaptive", "ensemble", "rules", "gbm", "rf", "mlp", "ridge", "VIX curve filter", "always short"].filter((k) => M[k]).map((k) => `<div style="display:flex;justify-content:space-between"><span>${esc(NAMES[k] || k)}</span><b>${M[k].sharpe.toFixed(2)}</b></div>`).join("");
   el.innerHTML = h;
 }
 fetch(LAB + "factory.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {

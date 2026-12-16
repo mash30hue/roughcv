@@ -32,3 +32,9 @@ def test_varswap_accounting():
     assert np.allclose(tr["pnl"], (20 ** 2 - rv ** 2) / 40)
     s = summary(tr)
     assert s["trades"] == len(tr) == 3
+
+
+def test_adaptive_weights_follow_track_record():
+    from roughcv.lab.factory import adaptive_weights
+    w = adaptive_weights({"good": [1.0] * 20, "bad": [-1.0] * 20, "flat": [0.0] * 20})
+    assert w["good"] > w["flat"] > w["bad"] and abs(sum(w.values()) - 1) < 1e-12

@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from run_varswap import forecasts, load, rd  # noqa: E402
 
-from roughcv.lab.factory import build_table, deflated_sharpe, latest_decision, sharpe, walk_forward  # noqa: E402
+from roughcv.lab.factory import EXPERTS, build_table, deflated_sharpe, latest_decision, sharpe, walk_forward  # noqa: E402
 
 # symbol, name, group, price file, implied-vol index file (all Cboe vol indices via Yahoo)
 ASSETS = [("SPX", "S&P 500", "Indices", "GSPC", "VIX"), ("NDX", "Nasdaq 100", "Indices", "NDX", "VXN"),
@@ -55,11 +55,13 @@ def run_asset(d, sym, price, vol, mkt):
                             "deflated_sharpe_prob": round(deflated_sharpe(p, n_models, sr_var), 3),
                             "curve": {"exit": [str(x)[:10] for x in t["exit"]], "equity": np.round(eq, 2).tolist(),
                                       "pos": np.round(t["position"].to_numpy(), 2).tolist(), "pnl": np.round(p, 2).tolist()}}
-    out["today"] = latest_decision(build_table(df, rough, naive, Hs, nus, include_today=True, mkt=mkt))
+    ph = {k: res[k]["pnl"].to_numpy() for k in EXPERTS if k != "flat"}
+    ph["flat"] = np.zeros(len(res["gbm"]))
+    out["today"] = latest_decision(build_table(df, rough, naive, Hs, nus, include_today=True, mkt=mkt), pnl_hist=ph)
     return out
 
 
-def portfolio(assets, models=("always short", "rules", "ensemble")):
+def portfolio(assets, models=("always short", "rules", "ensemble", "adaptive")):
     """Equal-weight portfolio across assets, by calendar month of exit (only assets trading that month)."""
     out = {}
     for m in models:

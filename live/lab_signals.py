@@ -142,6 +142,15 @@ def main():
                              "0.5 vol pt costs; the deflated Sharpe probability corrects for picking the best of the models "
                              "shown. P&L in vol points per unit vega."},
                   open(os.path.join(OUT, "factory.json"), "w"), indent=1)
+        import ledger
+        assets = {a[0]: a for a in rf.ASSETS}
+        led = ledger.update(ledger.fetch_previous(), fac,
+                            lambda sym: rv.load(tmp, assets[sym][3], assets[sym][4], None))
+        json.dump({"as_of_utc": now, **led,
+                   "method": "Live, out-of-sample record: each day's AI decisions are stored before the outcome is known "
+                             "and scored one month later (variance-swap P&L, vol points per unit vega, 0.5 vol pt cost). "
+                             "Each run retrains on all data and the adaptive model re-weights the experts by realised P&L."},
+                  open(os.path.join(OUT, "ledger.json"), "w"), indent=1)
         json.dump({"as_of_utc": now, **res, "curves": curves,
                    "method": "1-month S&P 500 variance swaps struck at the VIX, 0.5 vol pt cost, non-overlapping, "
                              "rough parameters re-estimated monthly from the past 500 days (no look-ahead). "
