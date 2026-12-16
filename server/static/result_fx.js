@@ -35,6 +35,22 @@ const u = 1 - clamp(t, 0, 1);
 return 1 - u * u * u;
 }
 
+/* Continuous motion after the intro (Maheep: "we should see them growing or moving, not just rotating").
+   A pulse travels along the axis (pos in [0,1]) every few seconds; it lifts geometry by a small visual amount
+   and brightens it. Returns 0..1. Data values are unchanged; only the drawing breathes. */
+function travelWave(elapsed, pos, start) {
+if (reducedMotion() || elapsed < start) return 0;
+const period = 3.2;
+const ph = ((elapsed - start) % period) / period * 1.5 - 0.25;
+const d = (pos - ph) / 0.11;
+return Math.exp(-d * d);
+}
+function easeOutBack(t) {
+const x = clamp(t, 0, 1) - 1;
+const c = 1.9;
+return 1 + (c + 1) * x * x * x + c * x * x;
+}
+
 function reducedMotion() {
 return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
@@ -572,24 +588,21 @@ const halfW = 0.13;
 
 shell.state.onFrame = function (now) {
 return engine.renderScene(now, (elapsed, normBox, quadShade) => {
-const prog = easeOutCubic(elapsed / 1.0);
-const maxSeg = prog * (slice.length - 1);
-const fullSegs = Math.floor(maxSeg);
-const frac = maxSeg - fullSegs;
 const prims = [];
 const bounds = { x: xB, y: yB, z: zB };
-
-const count = Math.min(slice.length - 1, fullSegs + (frac > 1e-4 ? 1 : 0));
+const nS = slice.length;
+const zSpan = zB[1] - zB[0];
+// each strike rises out of the floor with a small overshoot, left to right, then a pulse keeps travelling
+const grown = slice.map(function (p, i) {
+const g = easeOutBack((elapsed - 0.5 * i / Math.max(1, nS - 1)) / 0.9);
+const lift = 0.06 * zSpan * travelWave(elapsed, i / Math.max(1, nS - 1), 1.6);
+const f = function (v) { return isNum(v) ? zB[0] + (v - zB[0]) * g + lift : v; };
+return { k: p.k, iv: f(p.iv), lo: f(p.lo), hi: f(p.hi), glow: lift / (0.06 * zSpan || 1) };
+});
+const count = nS - 1;
 for (let i = 0; i < count; i++) {
-const tSeg = i === fullSegs ? frac : 1;
-const a = slice[i];
-const bRaw = slice[i + 1];
-const b = {
-k: a.k + (bRaw.k - a.k) * tSeg,
-iv: a.iv + (bRaw.iv - a.iv) * tSeg,
-lo: isNum(a.lo) && isNum(bRaw.lo) ? a.lo + (bRaw.lo - a.lo) * tSeg : null,
-hi: isNum(a.hi) && isNum(bRaw.hi) ? a.hi + (bRaw.hi - a.hi) * tSeg : null
-};
+const a = grown[i];
+const b = grown[i + 1];
 
 const ivNorm = ((a.iv + b.iv) * 0.5 - ivSpan[0]) / (ivSpan[1] - ivSpan[0] || 1);
 const colHex = ivNorm < 0.5 ? PAL.accent : PAL.amber;
@@ -601,14 +614,15 @@ const f1 = normBox([b.k, -halfW, b.iv], bounds);
 const f2 = normBox([b.k, halfW, b.iv], bounds);
 const f3 = normBox([a.k, halfW, a.iv], bounds);
 const sh = quadShade(f0, f1, f2);
+const glow = 0.5 * (a.glow + b.glow);
 prims.push({
 type: "quad",
 pts: [f0, f1, f2, f3],
-fill: lerpColor(PAL.accent, PAL.amber, clamp(ivNorm * sh, 0, 1), 0.88),
+fill: glow > 0.05 ? lerpColor(PAL.amber, PAL.white, glow * 0.7, 0.92) : lerpColor(PAL.accent, PAL.amber, clamp(ivNorm * sh, 0, 1), 0.88),
 stroke: "rgba(230,237,243,0.16)",
 width: 0.6
 });
-prims.push({ type: "line", pts: [f0, f1], stroke: colRgb, width: 2, bias: -0.02 });
+prims.push({ type: "line", pts: [f0, f1], stroke: colRgb, width: 2 + 1.5 * glow, bias: -0.02 });
 prims.push({ type: "line", pts: [f3, f2], stroke: colRgb, width: 1.5, bias: -0.02 });
 
 // Translucent vertical 95% confidence band ribbon if iv_low & iv_high exist
@@ -709,7 +723,7 @@ function drawSurface(rows) {
 if (signal.aborted) return;
 const baseSliceZ = isNum(userT) && userT > 0 ? toZ(baseSlice, userT).filter((p) => Math.abs(p.k) <= 2.6) : baseSlice;
 if (!rows || rows.length < 2) {
-renderRibbonView(shell, engine, baseSlice__KEEP, modelName, userT);
+renderRibbonView(shell, engine, baseSlice, modelName, userT);
 return;
 }
 
@@ -762,12 +776,13 @@ for (let r = 0; r < R; r++) {
 const delay = R > 1 ? 0.36 * (r / (R - 1)) : 0;
 const localP = easeOutCubic((elapsed - delay) / (totalDur - delay));
 const alpha = clamp(localP * 1.6, 0, 1);
+const wv = travelWave(elapsed, R > 1 ? r / (R - 1) : 0, totalDur + 0.3);
 const pts = sortedRows[r].pts.map((p) => ({
 k: p.k,
-iv: minIv + (p.iv - minIv) * localP,
+iv: minIv + (p.iv - minIv) * easeOutBack(localP) + 0.05 * (ivRange[1] - minIv) * wv,
 rawIv: p.iv
 }));
-animRows[r] = { T: sortedRows[r].T, pts: pts, alpha: alpha, localP: localP };
+animRows[r] = { T: sortedRows[r].T, pts: pts, alpha: alpha, localP: localP, wave: wv };
 }
 
 // Surface quads & mesh lines
@@ -792,7 +807,7 @@ const sh = quadShade(n00, n10, n11);
 prims.push({
 type: "quad",
 pts: [n00, n10, n11, n01],
-fill: lerpColor(PAL.accent, PAL.amber, clamp(ivNorm * sh, 0, 1), 0.72 * aAlpha),
+fill: (r0.wave + r1.wave) > 0.1 ? lerpColor(PAL.amber, PAL.white, 0.35 * (r0.wave + r1.wave), 0.8 * aAlpha) : lerpColor(PAL.accent, PAL.amber, clamp(ivNorm * sh, 0, 1), 0.72 * aAlpha),
 stroke: "rgba(13,17,23," + (0.45 * aAlpha).toFixed(3) + ")",
 width: 0.65
 });
@@ -1636,7 +1651,7 @@ activeCleanup = function () {
 ac.abort();
 clearEl(host);
 };
-const ribbonPaths = ["/v1/demo/instant-smile", "/v1/instant/rough-bergomi", "/v1/instant/rough-heston", "/v1/instant/heston", "/v1/instant/sabr"];
+const ribbonPaths = ["/v1/demo/instant-smile", "/v1/instant/rough-bergomi", "/v1/instant/rough-bergomi/curve", "/v1/instant/rough-heston", "/v1/instant/heston", "/v1/instant/sabr"];
 if (ribbonPaths.indexOf(cleanPath) !== -1) handleSmileOrRibbon(cleanPath, body, data, host, signal);
 else if (cleanPath.indexOf("/greeks") !== -1) handleGreeks(cleanPath, data, host, signal);
 else if (cleanPath.indexOf("/calibrate/") !== -1 && Array.isArray(data.quotes)) handleCalibration(data, host, signal);
