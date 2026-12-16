@@ -47,7 +47,7 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
 <div class="bar"><span class="brand">ROUGHCV TERMINAL</span><span class="live" id="clock">LIVE</span><span class="mut" id="asof"></span>
 <nav><a href="/">Home</a><a href="/playground">Playground</a><a href="/accuracy">Accuracy</a><a href="/benchmarks">Benchmarks</a><a href="/docs">API</a></nav></div>
 <div class="tape"><div class="tape-inner" id="tape">loading markets&hellip;</div></div>
-<div class="tabs" id="tabs"><span class="tab on" data-v="markets">MARKETS</span><span class="tab" data-v="signals">SIGNALS</span><span class="tab" data-v="desks">DESKS</span><span class="tab" data-v="backtest">BACKTEST</span><span class="tab" data-v="models">MODELS</span></div>
+<div class="tabs" id="tabs"><span class="tab on" data-v="markets">MARKETS</span><span class="tab" data-v="signals">SIGNALS</span><span class="tab" data-v="desks">DESKS</span><span class="tab" data-v="algos">AI ALGOS</span><span class="tab" data-v="backtest">BACKTEST</span><span class="tab" data-v="models">MODELS</span></div>
 <div class="view on" id="v-markets">
 <div class="grid">
   <section class="p"><h3>MARKETS <small>rough Bergomi fit</small></h3><div class="b" style="padding:0">
@@ -65,12 +65,22 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
     <svg id="hist" viewBox="0 0 320 120"></svg>
     <p class="mut" style="font-size:11px"><a id="ds" href="#">Download the open dataset (CSV)</a></p></div></section>
 </div>
+</div>
 <div class="view" id="v-signals"><div class="grid" style="grid-template-columns:1fr">
   <section class="p"><h3>ROUGH-VOL SIGNALS <small id="sig-asof"></small></h3><div class="b" style="padding:0">
   <table><thead><tr><th>ASSET</th><th>H</th><th>ROUGH FORECAST 1M</th><th>REALISED 1M</th><th>IMPLIED</th><th>PREMIUM</th><th>VIEW</th><th>REGIME</th></tr></thead><tbody id="sig"></tbody></table>
   <p class="mut" style="padding:6px 10px;font-size:11px">Rough forecast: the Gatheral-Jaisson-Rosenbaum predictor of next-month realised volatility, with H and vol-of-vol re-estimated daily from 500 days of open/high/low/close data. Premium = implied vol index minus forecast. Research only, not investment advice.</p></div></section>
 </div></div>
 <div class="view" id="v-desks"><div class="cards3" id="desks"></div></div>
+<div class="view" id="v-algos"><div class="grid" style="grid-template-columns:2fr 1fr">
+  <section class="p"><h3>AI-GENERATED ALGOS, WALK-FORWARD <small id="fa-period"></small></h3><div class="b"><svg id="fa-eq" viewBox="0 0 760 340"></svg>
+  <p class="mut" style="font-size:11px" id="fa-method"></p></div></section>
+  <section class="p"><h3>TODAY'S DECISIONS <small id="fa-date"></small></h3><div class="b" style="padding:0">
+  <table><thead><tr><th>MODEL</th><th>SELL VOL SIZE</th></tr></thead><tbody id="fa-today"></tbody></table>
+  <div class="mc" style="margin:8px;border-color:#5a3f0a"><b>Rule written by the AI today</b><p id="fa-rule"></p></div></div></section>
+  <section class="p span2"><h3>OUT-OF-SAMPLE SCORECARD</h3><div class="b" style="padding:0"><table><thead><tr><th>MODEL</th><th>SHARPE</th><th>WORST MONTH</th><th>MAX DRAWDOWN</th><th>AVG SIZE</th><th>DEFLATED SHARPE</th><th>VERDICT</th></tr></thead><tbody id="fa-tab"></tbody></table></div></section>
+  <section class="p"><h3>HOW THE AI BUILDS ALGOS</h3><div class="b"><p style="line-height:1.5">Three models learn from 12 features (rough-vol forecast, volatility premium, VIX curve slope, roughness H, vol of vol, momentum...): gradient-boosted trees and a neural net size the position; a genetic search writes readable rules. Each is retrained every year on the past only, then trades the next year blind.</p></div></section>
+</div></div>
 <div class="view" id="v-backtest"><div class="grid" style="grid-template-columns:2fr 1fr">
   <section class="p"><h3>S&amp;P 500 VARIANCE-SWAP STRATEGIES <small>cumulative P&amp;L, vol pts per unit vega</small></h3><div class="b"><svg id="eq" viewBox="0 0 760 340"></svg></div></section>
   <section class="p"><h3>STATISTICS <small id="bt-period"></small></h3><div class="b" style="padding:0"><table><thead><tr><th>STRATEGY</th><th>SHARPE</th><th>WORST</th><th>2011+ SHARPE</th></tr></thead><tbody id="bt"></tbody></table>
@@ -198,7 +208,7 @@ fetch(BASE + "accuracy/latest.json", {cache: "no-store"}).then((r) => r.ok ? r.j
 document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + t.dataset.v));
-  history.replaceState(null, "", "#" + t.dataset.v);
+  window.history.replaceState(null, "", "#" + t.dataset.v);
 });
 if (location.hash) { const t = document.querySelector('.tab[data-v="' + location.hash.slice(1) + '"]'); if (t) t.click(); }
 const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
@@ -222,8 +232,7 @@ function desks(j) {
     ["Crypto desk", ["BTC", "ETH"], "Crypto volatility is the roughest we measure (H near 0.03): shocks fade fast, so forecasts mean-revert quickly."],
     ["Risk desk", [], "Greeks from the AI model, American exercise premia and a daily accuracy audit of every AI pricer."],
   ];
-  $("desks").innerHTML = D.map(([n, syms, about]) => `<div class="mc"><b>${n}</b><p class="mut">${about}</p>${syms.map(line).join("") || ""}${n === "Risk desk" ? '<p><a href="/playground">Price, hedge and calibrate in the playground</a> · <a href="/accuracy">Today\'s accuracy audit</a></p>' : ""}</div>`).join("") +
-    '<div class="mc"><b>Ask the desks (coming soon)</b><p class="mut">An AI chat that answers questions using these models, with every number traceable to a model run.</p></div>';
+  $("desks").innerHTML = D.map(([n, syms, about]) => `<div class="mc"><b>${n}</b><p class="mut">${about}</p>${syms.map(line).join("") || ""}${n === "Risk desk" ? '<p><a href="/playground">Price, hedge and calibrate in the playground</a> · <a href="/accuracy">Today\'s accuracy audit</a></p>' : ""}</div>`).join("");
 }
 fetch(LAB + "backtest.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
   if (!j) { $("bt").innerHTML = "<tr><td colspan=4>Not published yet.</td></tr>"; return; }
@@ -243,6 +252,36 @@ fetch(LAB + "backtest.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : 
     svg.append(p, mk("text", {x: W - Rr + 6, y: Y(c.equity[c.equity.length - 1]) + 4 + (i % 2 ? 6 : -6) * 0, fill: col[i % col.length], "font-size": 10}, k.replace(/_/g, " ").slice(0, 26)));
   });
 }).catch(() => {});
+
+const NAMES = {"always short": "Always sell vol (baseline)", "VIX curve filter": "VIX curve filter (baseline)", gbm: "AI: gradient-boosted trees", mlp: "AI: neural network", rules: "AI: genetic rule writer"};
+function curves(svg, C, bold) {
+  const W = 760, H = 340, L = 50, Rr = 170, T = 10, B = 26; svg.replaceChildren();
+  const keys = Object.keys(C), col = ["#7d8792", "#58a6ff", "#3fb950", "#a371f7", "#f5a524", "#f778ba"];
+  let lo = 0, hi = 0, t0 = Infinity, t1 = -Infinity;
+  keys.forEach((k) => { const c = C[k]; c.t = c.exit.map((d) => Date.parse(d)); lo = Math.min(lo, ...c.equity); hi = Math.max(hi, ...c.equity); t0 = Math.min(t0, c.t[0]); t1 = Math.max(t1, c.t[c.t.length - 1]); });
+  const X = (t) => L + (t - t0) / (t1 - t0) * (W - L - Rr), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  for (let i = 0; i <= 4; i++) { const v = lo + i * (hi - lo) / 4; svg.append(mk("line", {x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: "#161c24"}), mk("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", fill: "#7d8792", "font-size": 10}, v.toFixed(0))); }
+  for (let y = 1995; y <= 2025; y += 5) { const t = Date.parse(y + "-01-01"); if (t > t0 && t < t1) svg.append(mk("text", {x: X(t), y: H - 8, "text-anchor": "middle", fill: "#7d8792", "font-size": 10}, y)); }
+  const ends = [];
+  keys.forEach((k, i) => { const c = C[k];
+    const p = mk("path", {d: c.t.map((t, m) => (m ? "L" : "M") + X(t).toFixed(1) + " " + Y(c.equity[m]).toFixed(1)).join(""), fill: "none", stroke: col[i % col.length], "stroke-width": k === bold ? 2.6 : 1.4});
+    p.setAttribute("stroke-dasharray", 4000); p.style.strokeDashoffset = 4000; p.animate([{strokeDashoffset: 4000}, {strokeDashoffset: 0}], {duration: 1800 + 250 * i, fill: "forwards", easing: "ease-out"});
+    svg.append(p); ends.push([Y(c.equity[c.equity.length - 1]), k, col[i % col.length]]); });
+  ends.sort((a, b) => a[0] - b[0]); let last = -99; ends.forEach(([y, k, c]) => { y = Math.max(y, last + 13); last = y; svg.append(mk("text", {x: W - Rr + 6, y: y + 4, fill: c, "font-size": 10}, (NAMES[k] || k.replace(/_/g, " ")).slice(0, 28))); });
+}
+fetch(LAB + "factory.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
+  if (!j) { $("fa-tab").innerHTML = "<tr><td colspan=7>The first factory run has not been published yet.</td></tr>"; return; }
+  $("fa-period").textContent = "trading " + j.test_period.join(" to "); $("fa-method").textContent = j.method;
+  const M = j.models, C = {}; Object.keys(M).forEach((k) => C[k] = M[k].curve);
+  curves($("fa-eq"), C, "rules");
+  const base = ["always short", "VIX curve filter"].filter((b) => M[b]), bS = Math.max(...base.map((b) => M[b].sharpe)), bW = Math.max(...base.map((b) => M[b].worst));
+  $("fa-tab").innerHTML = Object.keys(M).map((k) => { const m = M[k], isB = base.includes(k);
+    const v = isB ? ["baseline", "mut"] : m.deflated_sharpe_prob >= 0.95 && m.sharpe > bS ? ["PASS: beats both baselines", "up"] : m.deflated_sharpe_prob >= 0.95 && m.worst > bW ? ["smaller losses, not higher Sharpe", "amb"] : ["no clear edge", "mut"];
+    return `<tr><td>${NAMES[k] || esc(k)}</td><td>${m.sharpe.toFixed(2)}</td><td class="dn">${m.worst.toFixed(0)}</td><td>${m.max_drawdown.toFixed(0)}</td><td>${m.avg_position.toFixed(2)}</td><td>${(100 * m.deflated_sharpe_prob).toFixed(1)}%</td><td class="${v[1]}">${v[0]}</td></tr>`; }).join("");
+  const t = j.today; $("fa-date").textContent = "close " + t.date;
+  $("fa-today").innerHTML = Object.keys(t.positions).map((k) => { const v = t.positions[k]; return `<tr><td>${NAMES[k] || esc(k)}</td><td class="${v > 0 ? "up" : "mut"}">${v > 0 ? (100 * v).toFixed(0) + "%" : "stand aside"}</td></tr>`; }).join("");
+  $("fa-rule").textContent = t.rule + " (today: " + (t.positions.rules > 0 ? "ON" : "OFF") + ")";
+}).catch(() => {});
 const MODELS = [
   ["Rough Bergomi smile fitter", "Fits H, eta, rho and the forward-variance curve to option smiles.", "live", "/v1/calibrate/rough-bergomi"],
   ["Rough-vol forecaster (RFSV)", "Forecasts next-month realised vol from the roughness of past volatility.", "daily", "#signals"],
@@ -257,6 +296,7 @@ const MODELS = [
   ["Heston and SABR (exact)", "Classic models for comparison and calibration.", "api", "/v1/instant/heston"],
   ["Monte Carlo with variance reduction", "Signature, spectral and neural control variates; American upper bounds.", "api", "/v1/price/rough-bergomi"],
   ["Hawkes order-flow model", "Self-exciting order arrivals: fit and simulate limit-order-book activity.", "api", "/v1/estimate/hawkes"],
+  ["AI strategy factory", "Trees, a neural net and a genetic rule writer build volatility algos, tested walk-forward with deflated Sharpe.", "daily", "#algos"],
   ["Variance-swap backtester", "35 years of S&P 500 vol strategies with costs and no look-ahead.", "daily", "#backtest"],
   ["Accuracy auditor", "Checks every AI pricer against exact pricers on fresh random inputs each day.", "daily", "/accuracy"],
 ];

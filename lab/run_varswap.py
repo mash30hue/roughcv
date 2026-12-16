@@ -36,7 +36,7 @@ def forecasts(df, horizon=21, window=500):
     gk = garman_klass(df["open"], df["high"], df["low"], df["close"])
     ls = 0.5 * np.log(gk)
     r2 = np.r_[np.nan, np.diff(np.log(df["close"].to_numpy())) ** 2]
-    rough, naive, Hs = np.full(len(df), np.nan), np.full(len(df), np.nan), np.full(len(df), np.nan)
+    rough, naive, Hs, nus = (np.full(len(df), np.nan) for _ in range(4))
     for i in range(window, len(df), horizon):
         past = slice(i - window + 1, i + 1)
         H, nu = estimate_rfsv(ls[past])
@@ -44,13 +44,14 @@ def forecasts(df, horizon=21, window=500):
         f = rfsv_forecast_variance(ls[past], H, nu, horizon=horizon) * scale
         rough[i] = math.sqrt(252 * f) * 100                         # vol points
         naive[i] = math.sqrt(252 * np.nanmean(r2[i - horizon + 1:i + 1])) * 100
-        Hs[i] = H
-    return pd.Series(rough, df.index), pd.Series(naive, df.index), pd.Series(Hs, df.index)
+        Hs[i], nus[i] = H, nu
+    return (pd.Series(rough, df.index), pd.Series(naive, df.index), pd.Series(Hs, df.index),
+            pd.Series(nus, df.index))
 
 
 def main(d):
     df = load(d)
-    rough, naive, Hs = forecasts(df)
+    rough, naive, Hs, _ = forecasts(df)
     first = rough.first_valid_index()
     df = df.loc[first:]
     rough, naive = rough.loc[first:], naive.loc[first:]

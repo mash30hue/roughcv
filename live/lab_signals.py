@@ -125,6 +125,15 @@ def main():
             if f.startswith("trades_"):
                 t = pd.read_csv(os.path.join(tmp, f))
                 curves[f[7:-4]] = {"exit": t["exit"].str[:10].tolist(), "equity": np.round(t["pnl"].cumsum(), 2).tolist()}
+        import run_factory as rf
+        with contextlib.redirect_stdout(io.StringIO()):
+            rf.main(tmp)
+        fac = json.load(open(os.path.join(tmp, "factory_results.json")))
+        json.dump({"as_of_utc": now, **fac,
+                   "method": "Walk-forward on S&P 500 1-month variance swaps: every model is retrained each year on the "
+                             "past only and trades the next 12 months; 0.5 vol pt costs; the deflated Sharpe probability "
+                             "corrects for picking the best of the models shown. P&L in vol points per unit vega."},
+                  open(os.path.join(OUT, "factory.json"), "w"), indent=1)
         json.dump({"as_of_utc": now, **res, "curves": curves,
                    "method": "1-month S&P 500 variance swaps struck at the VIX, 0.5 vol pt cost, non-overlapping, "
                              "rough parameters re-estimated monthly from the past 500 days (no look-ahead). "

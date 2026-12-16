@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q numpy scipy pandas yfinance
+      - run: pip install -q numpy scipy pandas yfinance scikit-learn
       - name: Keep everything already published
         run: |
           mkdir -p live/out
