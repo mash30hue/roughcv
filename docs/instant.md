@@ -146,12 +146,12 @@ training labels' discretisation spread.
 (`roughcv.surrogate_american` in Python). The price is the European put from the instant model plus an
 AI early-exercise premium:
 
-* labels: Longstaff-Schwartz with 50 exercise dates, 40k + 40k paths, common random numbers for the
+* labels: Longstaff-Schwartz with 50 exercise dates, 8000 parameter sets, 40k + 40k paths, common random numbers for the
   American and European legs (a lower bound, as LSMC always is);
 * target: premium / (K (1 - e^{-rT})), which lies in [0, 1] for any model, so the network cannot
   return an impossible premium; noisy labels (very short T, low r) are down-weighted;
 * range: H 0.02-0.45, eta 0.5-4, rho -0.95-0.5, xi 0.01-0.36, T 1 week-2 years, r 0.5%-10%, |z| <= 3.
 
 Held-out test (300 parameter sets x 9 strikes, 200k-path labels, spot 1): median premium error
-1.2e-4 (label noise 7e-5), p95 2.9e-3; 95% band coverage 94.9% on rows with precise labels.
+9.1e-5 (label noise 7e-5), p95 1.5e-3; 95% band coverage 95.8% on rows with precise labels.
 The returned 95% band adds the European band and the premium band.
