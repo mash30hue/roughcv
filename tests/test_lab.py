@@ -3,7 +3,7 @@ import pytest
 
 pd = pytest.importorskip("pandas")
 
-from roughcv.lab import estimate_rfsv  # noqa: E402, rfsv_forecast_variance, summary, varswap_backtest
+from roughcv.lab import estimate_rfsv, rfsv_forecast_variance, summary, varswap_backtest  # noqa: E402
 
 
 def test_rfsv_recovers_roughness_and_level():
