@@ -391,7 +391,7 @@ def instant_american(req: InstantAmericanRequest, info: dict = Depends(auth)):
         raise HTTPException(422, str(e))
     keys.charge(info["key_hash"], cost)
     res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
-    return {"model": "american-rbergomi-surrogate-v1", **res,
+    return {"model": "american-rbergomi-surrogate-v2", **res,
             "latency_ms": round(1000 * (time.perf_counter() - t0), 2), "path_steps": cost}
 
 
