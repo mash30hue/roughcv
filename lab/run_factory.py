@@ -36,7 +36,9 @@ def main(d):
                             "avg_position": round(float(t["position"].mean()), 2),
                             "deflated_sharpe_prob": round(deflated_sharpe(p, n_models, sr_var), 3),
                             "last_rule": t["rule"].iloc[-1] if k == "rules" else "",
-                            "curve": {"exit": [str(x)[:10] for x in t["exit"]], "equity": np.round(eq, 2).tolist()}}
+                            "curve": {"exit": [str(x)[:10] for x in t["exit"]], "equity": np.round(eq, 2).tolist(),
+                                      "pos": np.round(t["position"].to_numpy(), 2).tolist(),
+                                      "pnl": np.round(p, 2).tolist()}}
     out["today"] = latest_decision(build_table(df, rough, naive, Hs, nus, include_today=True))
     json.dump(out, open(os.path.join(d, "factory_results.json"), "w"), indent=1)
     for k, v in out["models"].items():

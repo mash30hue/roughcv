@@ -30,7 +30,7 @@ label{display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0;color:va
 input,select{background:#0a0d12;border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:12px;padding:3px 5px;width:68px;border-radius:3px}
 button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px 12px;font-family:var(--mono);font-weight:700;cursor:pointer}
 #fx-host{min-height:300px}
-.foot{padding:6px 14px 18px;color:var(--muted);font-size:11px}
+.foot{padding:4px 14px 10px;color:#4a525c;font-size:9px;opacity:.75}.foot a{color:#4a6a8a}
 .tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--border);background:#0a0d12}
 .tab{padding:6px 14px;color:var(--muted);cursor:pointer;border:1px solid transparent;border-bottom:0;border-radius:4px 4px 0 0;letter-spacing:.08em;font-size:12px}
 .tab.on{color:#000;background:var(--amber);font-weight:700}.tab:hover:not(.on){color:var(--text);border-color:var(--border)}
@@ -40,6 +40,16 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
 .mc p{margin:4px 0;color:var(--text);font-size:12px;line-height:1.45}.mc .st{font-size:11px;color:var(--muted)}
 .pill{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;margin-right:4px;border:1px solid var(--border)}
 .pill.live{color:var(--green);border-color:#1f4d2a}.pill.daily{color:var(--blue);border-color:#1d3a5c}.pill.api{color:var(--amber);border-color:#5a3f0a}
+.live3{display:grid;grid-template-columns:1fr 1.7fr 1fr;gap:8px;padding:8px;height:calc(100vh - 150px);min-height:560px}
+.live3 .p{overflow:hidden}
+#feed{font-size:11.5px;line-height:1.55;height:100%;overflow:hidden;display:flex;flex-direction:column-reverse}
+#feed div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:fin .5s ease-out}
+@keyframes fin{from{opacity:0;transform:translateY(-6px);background:#1a1408}to{opacity:1}}
+#replay{width:100%;height:100%;display:block}
+.bar{height:8px;background:#161c24;border-radius:2px;overflow:hidden;margin:3px 0 8px}.bar i{display:block;height:100%;background:var(--amber);transition:width .25s}
+.big{font-size:22px;color:var(--amber);letter-spacing:.05em}
+.flash-up{animation:fu .6s}.flash-dn{animation:fd .6s}@keyframes fu{from{background:#123d1c}}@keyframes fd{from{background:#4a1714}}
+@media (max-width:1000px){.live3{grid-template-columns:1fr;height:auto}#replay{height:320px}}
 @media (max-width:1000px){.grid{grid-template-columns:1fr}.span2{grid-column:auto}}
 </style>
 </head>
@@ -47,8 +57,13 @@ button{background:var(--amber);color:#000;border:0;border-radius:3px;padding:5px
 <div class="bar"><span class="brand">ROUGHCV TERMINAL</span><span class="live" id="clock">LIVE</span><span class="mut" id="asof"></span>
 <nav><a href="/">Home</a><a href="/playground">Playground</a><a href="/accuracy">Accuracy</a><a href="/benchmarks">Benchmarks</a><a href="/docs">API</a></nav></div>
 <div class="tape"><div class="tape-inner" id="tape">loading markets&hellip;</div></div>
-<div class="tabs" id="tabs"><span class="tab on" data-v="markets">MARKETS</span><span class="tab" data-v="signals">SIGNALS</span><span class="tab" data-v="desks">DESKS</span><span class="tab" data-v="algos">AI ALGOS</span><span class="tab" data-v="backtest">BACKTEST</span><span class="tab" data-v="models">MODELS</span></div>
-<div class="view on" id="v-markets">
+<div class="tabs" id="tabs"><span class="tab on" data-v="live">LIVE</span><span class="tab" data-v="markets">MARKETS</span><span class="tab" data-v="signals">SIGNALS</span><span class="tab" data-v="desks">DESKS</span><span class="tab" data-v="algos">AI ALGOS</span><span class="tab" data-v="backtest">BACKTEST</span><span class="tab" data-v="models">MODELS</span></div>
+<div class="view on" id="v-live"><div class="live3">
+  <section class="p"><h3>MODEL FEED <small id="feed-rate">live AI pricing calls</small></h3><div class="b" style="min-height:0;flex:1"><div id="feed"></div></div></section>
+  <section class="p"><h3>ALGO REPLAY <small id="rp-label">AI algos trading 2000 to today, walk-forward</small></h3><div class="b" style="padding:4px;min-height:0;flex:1"><canvas id="replay"></canvas></div></section>
+  <section class="p"><h3>AI ALGOS <small id="rp-date"></small></h3><div class="b" id="algo-side" style="overflow:hidden"></div></section>
+</div></div>
+<div class="view" id="v-markets">
 <div class="grid">
   <section class="p"><h3>MARKETS <small>rough Bergomi fit</small></h3><div class="b" style="padding:0">
     <table><thead><tr><th>SYM</th><th>H</th><th>ETA</th><th>RHO</th><th>ATM VOL</th><th>RMSE</th><th>AGE</th></tr></thead><tbody id="mk"></tbody></table>
@@ -281,6 +296,64 @@ fetch(LAB + "factory.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : n
   const t = j.today; $("fa-date").textContent = "close " + t.date;
   $("fa-today").innerHTML = Object.keys(t.positions).map((k) => { const v = t.positions[k]; return `<tr><td>${NAMES[k] || esc(k)}</td><td class="${v > 0 ? "up" : "mut"}">${v > 0 ? (100 * v).toFixed(0) + "%" : "stand aside"}</td></tr>`; }).join("");
   $("fa-rule").textContent = t.rule + " (today: " + (t.positions.rules > 0 ? "ON" : "OFF") + ")";
+}).catch(() => {});
+
+// ---------- LIVE view: model feed (real AI calls), algo replay, algo side panel
+const feedEl = $("feed"); let feedN = 0;
+function feed(html) { const d = document.createElement("div"); d.innerHTML = html; feedEl.prepend(d); while (feedEl.children.length > 60) feedEl.lastChild.remove(); }
+const ts = () => new Date().toISOString().slice(11, 19);
+async function feedTick() {
+  if (document.hidden || !data.length || !$("v-live").classList.contains("on")) return;
+  const d = data[Math.floor(Math.random() * data.length)], T = [0.08, 0.25, 0.5, 1][Math.floor(Math.random() * 4)];
+  const b = {H: clamp(d.params.H, .02, .45), eta: clamp(d.params.eta, .5, 4), rho: clamp(d.params.rho, -.95, .5), xi: clamp(xi0(d), .01, .36), T: T, strikes: [0.9, 1, 1.1]};
+  try {
+    const t0 = performance.now(), r = await fetch("/v1/demo/instant-smile", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(b)});
+    const j = await r.json(), ms = performance.now() - t0; if (!r.ok) return;
+    const atm = j.iv[1] * 100, sk = (j.iv[0] - j.iv[2]) * 100, band = (j.iv_high[1] - j.iv_low[1]) * 50;
+    feed(`<span class="mut">${ts()}</span> <b class="amb">${esc(d.symbol)}</b> AI smile T=${T} ATM <b>${atm.toFixed(2)}%</b> <span class="mut">&plusmn;${band.toFixed(2)}</span> skew <span class="${sk > 0 ? "dn" : "up"}">${sk.toFixed(1)}</span> <span class="mut">${ms.toFixed(0)}ms</span>`);
+    feedN++;
+  } catch (e) {}
+  if (feedN % 4 === 0 && window._sig) { const a = window._sig.assets.filter((x) => !x.error); const x = a[Math.floor(Math.random() * a.length)];
+    feed(`<span class="mut">${ts()}</span> <b class="amb">${esc(x.symbol)}</b> RFSV forecast ${x.forecast_vol_1m.toFixed(1)}% · H ${x.H.toFixed(3)}${x.vrp == null ? "" : ` · premium <span class="${x.vrp > 0 ? "up" : "dn"}">${x.vrp > 0 ? "+" : ""}${x.vrp.toFixed(1)}</span>`}`); }
+}
+setInterval(feedTick, 2200);
+let _warm = 0; const _w = setInterval(() => { if (++_warm > 6) clearInterval(_w); feedTick(); }, 450);
+let FAC = null, rpI = 0;
+const RCOL = {"always short": "#7d8792", "VIX curve filter": "#58a6ff", gbm: "#3fb950", mlp: "#a371f7", rules: "#f5a524"};
+function drawReplay() {
+  const cv = $("replay"); if (!FAC || !cv.offsetWidth) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.offsetWidth, H = cv.offsetHeight; if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const M = FAC.models, keys = Object.keys(M), n = M.rules.curve.equity.length, L = 44, R = 12, T = 34, B = 22;
+  let lo = 0, hi = 0; keys.forEach((k) => { lo = Math.min(lo, ...M[k].curve.equity); hi = Math.max(hi, ...M[k].curve.equity); });
+  const X = (i) => L + i / (n - 1) * (W - L - R), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  g.font = "10px ui-monospace,monospace"; g.fillStyle = "#7d8792"; g.strokeStyle = "#161c24";
+  for (let i = 0; i <= 4; i++) { const v = lo + i * (hi - lo) / 4; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(v.toFixed(0), 4, Y(v) + 3); }
+  const upto = Math.min(rpI, n - 1);
+  keys.forEach((k) => { const e = M[k].curve.equity; g.strokeStyle = RCOL[k] || "#888"; g.lineWidth = k === "rules" ? 2.4 : 1.2; g.beginPath();
+    for (let i = 0; i <= upto; i++) i ? g.lineTo(X(i), Y(e[i])) : g.moveTo(X(i), Y(e[i])); g.stroke();
+    g.fillStyle = RCOL[k]; g.beginPath(); g.arc(X(upto), Y(e[upto]), k === "rules" ? 4 : 2.5, 0, 7); g.fill(); });
+  g.strokeStyle = "rgba(245,165,36,.35)"; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(X(upto), T - 8); g.lineTo(X(upto), H - B); g.stroke(); g.setLineDash([]);
+  const date = M.rules.curve.exit[upto]; g.fillStyle = "#f5a524"; g.font = "bold 18px ui-monospace,monospace"; g.fillText(date, L, 22);
+  g.font = "10px ui-monospace,monospace"; g.fillStyle = "#7d8792"; g.fillText("cumulative P&L, vol pts per unit vega · replay of out-of-sample trading", L + 130, 20);
+  side(upto);
+}
+function side(i) {
+  const M = FAC.models, el = $("algo-side"), last = i >= M.rules.curve.equity.length - 1;
+  $("rp-date").textContent = last ? "TODAY" : M.rules.curve.exit[i];
+  let h = "";
+  ["rules", "gbm", "mlp", "VIX curve filter", "always short"].forEach((k) => { const c = M[k].curve, pos = last ? FAC.today.positions[k] : c.pos[i], pnl = c.pnl[i];
+    h += `<div style="display:flex;justify-content:space-between"><span style="color:${RCOL[k]}">${esc(NAMES[k] || k)}</span><span class="${pnl >= 0 ? "up" : "dn"}">${last ? "" : (pnl >= 0 ? "+" : "") + pnl.toFixed(1)}</span></div><div class="bar"><i style="width:${(100 * pos).toFixed(0)}%;background:${RCOL[k]}"></i></div>`; });
+  h += `<div class="mut" style="font-size:11px;margin-top:6px">bars: position size (sell vol) ${last ? "for today" : "that month"}; numbers: that month's P&L</div>`;
+  h += `<div class="mc" style="margin-top:10px;border-color:#5a3f0a"><b>Rule the AI writes today</b><p>${esc(FAC.today.rule)}</p><p class="${FAC.today.positions.rules > 0 ? "up" : "mut"}">today: ${FAC.today.positions.rules > 0 ? "SELL VOL" : "STAND ASIDE"}</p></div>`;
+  h += `<div style="margin-top:10px" class="mut">Out-of-sample Sharpe</div>` + ["rules", "gbm", "mlp", "VIX curve filter", "always short"].map((k) => `<div style="display:flex;justify-content:space-between"><span>${esc(NAMES[k] || k)}</span><b>${M[k].sharpe.toFixed(2)}</b></div>`).join("");
+  el.innerHTML = h;
+}
+fetch(LAB + "factory.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((j) => {
+  if (!j || !j.models.rules.curve.pos) { $("algo-side").innerHTML = "<p class='mut'>The daily factory run will publish the replay soon.</p>"; return; }
+  FAC = j; const n = j.models.rules.curve.equity.length;
+  setInterval(() => { if (document.hidden || !$("v-live").classList.contains("on")) return; rpI = rpI >= n - 1 + 25 ? 0 : rpI + 1; drawReplay(); }, 110);
+  window.addEventListener("resize", drawReplay);
 }).catch(() => {});
 const MODELS = [
   ["Rough Bergomi smile fitter", "Fits H, eta, rho and the forward-variance curve to option smiles.", "live", "/v1/calibrate/rough-bergomi"],
