@@ -5,6 +5,7 @@ name: daily-accuracy
 on:
   schedule:
     - cron: "17 3 * * *"
+    - cron: "50 15,18 * * 1-5"      # intraday refresh of live signals and AI decisions (US hours, delayed data)
   workflow_dispatch:
 
 permissions:
@@ -30,6 +31,7 @@ jobs:
           git fetch -q origin live-data || true
           git checkout origin/live-data -- live/out 2>/dev/null || true
       - name: Accuracy check
+        if: github.event.schedule != '50 15,18 * * 1-5'
         env:
           OMP_NUM_THREADS: "2"
         run: python live/accuracy_check.py

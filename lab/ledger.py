@@ -38,11 +38,16 @@ def score(df, date, positions, horizon=21, cost_vol=0.5):
 def update(prev, factory, load_df):
     """prev: previous ledger; factory: run_factory results; load_df(sym) -> DataFrame[close, vix]."""
     entries = prev.get("entries", [])
-    seen = {(e["symbol"], e["date"]) for e in entries}
+    where = {(e["symbol"], e["date"]): i for i, e in enumerate(entries)}
     for sym, a in factory.get("assets", {}).items():
         t = a.get("today") or {}
-        if t.get("date") and (sym, t["date"]) not in seen:
+        if not t.get("date"):
+            continue
+        i = where.get((sym, t["date"]))
+        if i is None:
             entries.append({"symbol": sym, "date": t["date"], "positions": t["positions"]})
+        elif "pnl" not in entries[i]:   # intraday runs refresh the day's decision until the close is in
+            entries[i]["positions"] = t["positions"]
     cache = {}
     for e in entries:
         if "pnl" in e:
