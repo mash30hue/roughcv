@@ -24,8 +24,10 @@ Every entry is checked by hand. Suggestions are welcome as GitHub issues or pull
 * Bennedsen, Lunde and Pakkanen (2017), *Hybrid scheme for Brownian semistationary processes*, Finance and Stochastics 21(4).
   The standard simulation scheme for rough Bergomi.
 * McCrickerd and Pakkanen (2018), *Turbocharging Monte Carlo pricing for the rough Bergomi model*, Quantitative Finance 18(11).
-* Sharma (2026), *Signature control variates under rough volatility* (working paper). Variance reduction with path signatures,
+* Sharma (2026), *Signature control variates under rough volatility* (under review). Variance reduction with path signatures,
   implemented in [roughcv](https://github.com/mash30hue/roughcv).
+* Sharma (2026), *Discrete hedging under rough volatility: a roughness penalty and its sharp constant* (under review).
+  Hedging error with N rebalancing dates decays like N^(-2H) instead of N^(-1).
 
 ## Machine learning and calibration
 
