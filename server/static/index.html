@@ -310,8 +310,8 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])</pre>
 
 <section id="research">
 <div class="wrap">
-<h2>From research to product: what each paper put into roughcv</h2>
-<p class="muted">roughcv is not a wrapper around textbook methods. Every engine on this site comes out of a paper with a proof or a measured result behind it, and each one answers a cost problem quant desks actually have. The common idea: variance reduction is projection, and each paper adds a better basis, sampler or model to project onto.</p>
+<h2>From research to product: the six papers</h2>
+<p class="muted">roughcv is not a wrapper around textbook methods. The engines on this site come out of papers with a proof or a measured result behind them, and each one answers a cost problem quant desks actually have. The common idea: variance reduction is projection, and each paper adds a better basis, sampler or model to project onto.</p>
 <div class="rs-grid">
 <article class="rs-card">
 <h3>Signature control variates under rough volatility</h3>
@@ -322,7 +322,7 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])</pre>
 </article>
 <article class="rs-card">
 <h3>Spectral variance reduction under Heston</h3>
-<p class="rs-status">SSRN 7774878</p>
+<p class="rs-status">Under review &middot; <a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7774878">SSRN 7774878</a></p>
 <p><b>Research.</b> Spectral control variates plus importance sampling for Heston, with the variance split into what can and cannot be removed.</p>
 <p><b>In roughcv.</b> Automatic choice between control variate and importance sampling; up to 1,200x fewer paths far out of the money, plus exact Heston and SABR pricers and calibration.</p>
 <p><b>On a desk.</b> Deep out-of-the-money options, tail risk and stress scenarios, where plain Monte Carlo wastes almost every path.</p>
@@ -341,6 +341,20 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])</pre>
 <p><b>In roughcv.</b> A vectorised Hawkes simulator and control variates for order-flow functionals (hundreds of times less variance), the same kind of flow shown live on this page.</p>
 <p><b>On a desk.</b> Execution cost and market-impact estimates, market-making inventory risk and intraday liquidity stress.</p>
 </article>
+<article class="rs-card">
+<h3>Hybrid importance sampling with spectral control variates</h3>
+<p class="rs-status">In preparation</p>
+<p><b>Research.</b> Combines adaptive importance sampling, spectral control variates and multilevel Monte Carlo into one estimator for Heston, with an explicit decay rate for the variance that remains.</p>
+<p><b>In roughcv.</b> The Heston engine already pairs importance sampling with spectral control variates. The multilevel part is not in the library yet.</p>
+<p><b>On a desk.</b> The same accuracy for less computing time on Heston books, especially away from the money.</p>
+</article>
+<article class="rs-card">
+<h3>Discrete hedging under rough volatility</h3>
+<p class="rs-status">Under review</p>
+<p><b>Research.</b> Shows that the extra error from hedging with the underlying at only N dates decays like N<sup>-2H</sup> instead of N<sup>-1</sup>, with the exact constant and the optimal rebalancing dates.</p>
+<p><b>In roughcv.</b> Not in the library yet.</p>
+<p><b>On a desk.</b> How often to rebalance, what waiting costs, and why adding a variance swap removes the penalty.</p>
+</article>
 </div>
 <div class="rs-flow" aria-label="How the research becomes the product">
 <span>Papers: proofs and rates</span><i>&rarr;</i><span>Monte Carlo engines with control variates</span><i>&rarr;</i><span>Clean training data</span><i>&rarr;</i><span>Instant AI pricer with 95% bands</span><i>&rarr;</i><span>Live calibration to world markets every hour</span>
@@ -351,14 +365,15 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])</pre>
 <section id="papers">
 <div class="wrap">
 <h2>Research and author</h2>
-<p>roughcv is built by <b>Maheep Sharma</b>, independent quantitative researcher and co-founder of <a href="https://makviacapital.com/" rel="noopener">Makvia Capital</a>. It collects the methods of these papers in one library:</p>
-<ul class="paper-list">
+<p>roughcv is built by <b>Maheep Sharma</b>, independent quantitative researcher and co-founder of <a href="https://makviacapital.com/" rel="noopener">Makvia Capital</a>. His six papers, most of them already in the library:</p>
+<ol class="paper-list">
+<li><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7774878" rel="noopener">Spectral Variance Reduction for Monte Carlo Simulation under Heston</a> <span class="muted">(under review, SSRN)</span></li>
+<li>Hybrid Adaptive Importance Sampling with Spectral Control Variates under Heston Dynamics <span class="muted">(in preparation)</span></li>
+<li><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7812498" rel="noopener">Neural Spectral Dimension and neural spectral control variates for American options under rough volatility</a> <span class="muted">(SSRN)</span></li>
 <li><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=5903882" rel="noopener">Limit Order Book Dynamics with Hawkes Processes</a> <span class="muted">(SSRN)</span></li>
-<li><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7774878" rel="noopener">Spectral Variance Reduction for Monte Carlo Simulation under Heston</a> <span class="muted">(SSRN)</span></li>
 <li>Signature Control Variates under Rough Volatility: Sharp Rates, a Roughness Penalty, and How to Remove It <span class="muted">(under review)</span></li>
-<li><a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7812498">Neural Spectral Dimension and neural spectral control variates for American options under rough volatility</a> <span class="muted">(SSRN 7812498)</span></li>
-</ul>
-<p>Also under review: <b>Discrete Hedging under Rough Volatility: A Roughness Penalty and Its Sharp Constant</b>. It shows that the extra error from hedging with the underlying at only N dates decays like N<sup>-2H</sup> instead of N<sup>-1</sup>, and that adding a variance swap removes this penalty.</p>
+<li>Discrete Hedging under Rough Volatility: A Roughness Penalty and Its Sharp Constant <span class="muted">(under review)</span></li>
+</ol>
 <div class="author-links">
 <a href="https://orcid.org/0009-0002-2174-2161" rel="noopener">ORCID</a>
 <a href="https://scholar.google.com/citations?user=M4ZETjMAAAAJ" rel="noopener">Google Scholar</a>
