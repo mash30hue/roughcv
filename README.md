@@ -24,6 +24,8 @@ and freezes them, so prices are unbiased and confidence intervals are honest.
 | Hawkes order-book dynamics | Hawkes simulation, MLE, exact martingale features | 20x to 2000x |
 | Physics | any SDE or fractional Brownian motion via `estimate()` | |
 
+**Guides:** [Rough Bergomi in Python](https://mash30hue.github.io/roughcv/rough-bergomi-python/) · [Rough Heston in Python](https://mash30hue.github.io/roughcv/rough-heston-python/) · [Heston variance reduction](https://mash30hue.github.io/roughcv/heston-variance-reduction/)
+
 ## New in 1.8
 
 * **[Rough Vol Monitor](https://roughcv.onrender.com/monitor)**: live fitted H, eta and rho for world indices, commodities and crypto, with smiles, a roughness gauge and the AI surface.

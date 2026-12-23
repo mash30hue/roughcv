@@ -1,4 +1,9 @@
-# Quickstart
+---
+title: "roughcv: rough volatility and Monte Carlo pricing in Python"
+description: "Open-source Python library for rough Bergomi, rough Heston, Heston, American options and Hawkes models, with variance reduction and confidence intervals."
+---
+
+# roughcv quickstart
 
 `roughcv` is a Python library and hosted API for Monte Carlo simulation with provable variance
 reduction: rough volatility, Heston, American options, Hawkes order flow and physics SDEs.
@@ -8,7 +13,7 @@ unbiased and every confidence interval is honest.
 ## Python library
 
 ```bash
-pip install -e .
+pip install roughcv
 ```
 
 ```python
@@ -37,3 +42,11 @@ with Client(os.environ["ROUGHCV_API_KEY"]) as c:
 ```
 
 Docker: `docker build -t roughcv-api . && docker run -p 8000:8000 -v roughcv-data:/data roughcv-api`.
+
+## Guides
+
+- [Rough Bergomi model in Python](rough-bergomi-python.md): simulate and price from scratch.
+- [Rough Heston model in Python](rough-heston-python.md): a whole smile in milliseconds.
+- [Heston Monte Carlo with variance reduction](heston-variance-reduction.md).
+
+Try the [live playground](https://roughcv.onrender.com/) or read the [source on GitHub](https://github.com/mash30hue/roughcv).

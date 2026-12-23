@@ -1,4 +1,8 @@
 site_name: roughcv
+site_url: https://mash30hue.github.io/roughcv/
+site_author: Maheep Sharma
+repo_url: https://github.com/mash30hue/roughcv
+repo_name: mash30hue/roughcv
 site_description: Monte Carlo pricing and stochastic simulation with provable variance reduction.
 theme:
   name: material
@@ -20,6 +24,10 @@ extra_javascript:
   - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
 nav:
   - Quickstart: index.md
+  - Guides:
+      - Rough Bergomi in Python: rough-bergomi-python.md
+      - Rough Heston in Python: rough-heston-python.md
+      - Heston variance reduction: heston-variance-reduction.md
   - Concepts: concepts.md
   - API reference: api.md
   - Instant pricing (AI model): instant.md

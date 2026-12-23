@@ -793,7 +793,7 @@ def robots():
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap():
     from fastapi.responses import Response
-    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/playground", "/terminal", "/monitor", "/benchmarks", "/accuracy", "/docs"))
+    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/playground", "/monitor", "/benchmarks", "/accuracy"))
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
                     media_type="application/xml")
 

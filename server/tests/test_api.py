@@ -75,7 +75,7 @@ def test_home_page_and_seo():
     r = client.get("/")
     assert r.status_code == 200 and "Maheep Sharma" in r.text and "application/ld+json" in r.text
     assert "Sitemap:" in client.get("/robots.txt").text and "<urlset" in client.get("/sitemap.xml").text
-    assert "roughcv playground" in client.get("/playground").text
+    assert "Option pricing playground" in client.get("/playground").text
 
 
 def test_heston_auto_skips_tilt_at_the_money(key):
