@@ -13,11 +13,11 @@ library, a hosted API with keys and metering, a Python client, and a browser pla
 
 One idea runs through it: *variance reduction is projection*. Each of Maheep Sharma's papers adds
 a basis, a sampler or a model, and every estimate fits its weights on an independent pilot sample
-and freezes them, so prices are unbiased and confidence intervals are honest.
+and freezes them, so prices are unbiased for the chosen time grid and confidence intervals are honest.
 
 | Paper | What it adds | Typical gain |
 |---|---|---|
-| 05 Signature control variates under rough volatility | signature, hedge and adapted Volterra features for rough Bergomi | 3x to 15x on calls, 5000x on log payoffs |
+| 05 Signature control variates under rough volatility | signature, hedge and adapted Volterra features for rough Bergomi | median 9x less work on calls (0.2x to 140x), 700x on log payoffs by default, thousands at degree 5 |
 | Spectral variance reduction under Heston | exact-moment spectral control variates, Esscher importance sampling | 28x at the money, 60x to 1000x out of the money |
 | Neural spectral control variates, American options | Longstaff-Schwartz with stopped neural control variates, Andersen-Broadie upper bound | 20x to 55x, plus a guaranteed price range |
 | 03 Neural spectral dimension | width rule NSD = d / (2(1 - H)) for the neural features | |
@@ -29,7 +29,8 @@ and freezes them, so prices are unbiased and confidence intervals are honest.
 ## New in 1.9: more accurate rough Bergomi
 
 * **Pricing fix.** The rough Bergomi engine used kernel weights that lost part of the volatility driver's variance, so out-of-the-money calls were too cheap for small H (by up to about 2 vol points at H = 0.05). It now uses variance-matched weights and 256 steps by default. `RoughBergomi(scheme="riemann", n_steps=64)` reproduces earlier results.
-* **Retrained AI models.** The instant, forward-curve and American models are trained on a much finer simulation. Against accurate test prices, the 95th-percentile error of the instant model fell from 1.10 to 0.15 vol points, and its 95% band now covers 96.6% (before: 80.8%).
+* **Retrained AI models.** The instant and forward-curve models are trained on a much finer simulation. (The American premium model was re-checked and kept: retraining did not improve it.) Against accurate test prices, the 95th-percentile error of the instant model fell from 1.10 to 0.15 vol points, and its 95% band now covers 96.6% (before: 80.8%).
+* **Better calibration.** Fits no longer stick at H = 0.12, and the 95% interval for H is always resolved. It covers the truth about 92% of the time on independent noisy prices: [details](docs/calibration.md).
 * **Independent audit.** The audit and the daily accuracy check now use a different, finer scheme from the engine.
 
 ## New in 1.8
@@ -58,14 +59,14 @@ on 256 unseen parameter sets priced with 200,000 paths and 2,048 time steps. Out
 extrapolated. Details: [docs/instant.md](docs/instant.md); training code in `surrogate/`.
 
 The same model gives exact **Greeks** (`/v1/instant/rough-bergomi/greeks`; checked against Monte
-Carlo bump-and-reprice) and **calibration to your own option quotes** in under a second
+Carlo bump-and-reprice) and **calibration to your own option quotes** in about a second
 (`/v1/calibrate/rough-bergomi`, or `roughcv.calibrate.calibrate(quotes)`), with a profile-likelihood
 interval for H and per-quote diagnostics: [docs/calibration.md](docs/calibration.md). The home page
 fits it every hour to world index, commodity and crypto option smiles (`live/`).
 
 ## Calibration you can trust
 
-- Bayesian calibration (`/v1/calibrate/rough-bergomi/bayes`): full posterior over H, eta, rho, xi in seconds, with posterior-predictive smile bands; 90% intervals covered the truth 90-100% of the time on synthetic tests.
+- Bayesian calibration (`/v1/calibrate/rough-bergomi/bayes`): full posterior over H, eta, rho, xi in seconds, with posterior-predictive smile bands; 90% intervals covered the truth 85-95% of the time on synthetic tests.
 - Calibration Jacobians: every fit reports how much each quote moves each parameter, and which quotes set H.
 - Rough Heston calibration (`/v1/calibrate/rough-heston`) with the instant rough Heston model.
 

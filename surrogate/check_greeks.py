@@ -1,53 +1,57 @@
-"""Check surrogate sensitivities d iv / d(H, eta, rho) (fixed z, xi, T) against
-Monte Carlo bump-and-reprice with common random numbers."""
-import os, sys, time
-import numpy as np
+"""Check the AI model's d iv / d(H, eta, rho) (fixed z, xi, T) against Monte Carlo bump-and-reprice with
+common random numbers, on the accurate labels of gen_data5.py (hybrid scheme, 2,048 steps).
+
+    python surrogate/check_greeks.py [parameter sets=48] [paths=100000]
+Writes surrogate/greeks_check.npy, which benchmarks/run.py picks up."""
+import os
+import sys
+import time
 from multiprocessing import Pool
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+import numpy as np  # noqa: E402
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from surrogate.gen_data import label  # noqa
-from roughcv.surrogate import Surrogate  # noqa
+from roughcv.surrogate import default  # noqa: E402
+from surrogate.gen_data5 import label_set, lib  # noqa: E402
 
 BUMP = {0: 0.01, 1: 0.05, 2: 0.02}
-N = int(os.environ.get("NPATHS", 100_000))
+SEED = 9091
 
-def work(args):
-    i, th = args
-    out = {}
-    base = label(th, N, seed=1000 + i, grid="random")
+
+def work(a):
+    i, th, paths = a                      # th = (H, eta, rho, xi, T_top)
+    out = []
     for j, h in BUMP.items():
-        tp, tm = th.copy(), th.copy(); tp[j] += h; tm[j] -= h
-        ivp = label(tp, N, seed=1000 + i, grid="random")[0]
-        ivm = label(tm, N, seed=1000 + i, grid="random")[0]
-        out[j] = (ivp - ivm) / (2 * h)
-    return i, base, out
+        iv = []
+        for s in (1, -1):
+            t = th.copy(); t[j] += s * h
+            _, IV, SE, TT, ZZ = label_set((i, (t[0], t[1], t[4]), [(t[2], t[3])], paths, SEED))
+            iv.append(IV[0])
+        out.append((iv[0] - iv[1]) / (2 * h))
+    return np.array(out), TT[0], ZZ[0]
+
 
 if __name__ == "__main__":
-    d = np.load("surrogate/data_test_hp.npz")
-    rng = np.random.default_rng(5)
-    box = d["box"]
-    idx = [k for k in rng.permutation(len(d["theta"])) if all(box[j][0] + BUMP[j] <= d["theta"][k][j] <= box[j][1] - BUMP[j] for j in BUMP)][: int(os.environ.get("NTH", 16))]
-    t0 = time.time()
-    with Pool(int(os.environ.get("NPROC", 4))) as p:
-        res = p.map(work, [(i, d["theta"][k].copy()) for i, k in enumerate(idx)])
-    sg = Surrogate()
-    rows = []
-    for (i, (iv, se, Ts, zz), out), k in zip(res, idx):
-        th = d["theta"][k]
-        for a in range(7):
-            if np.isnan(Ts[a]) or Ts[a] < 0.1: continue
-            for b in range(zz.shape[1]):
-                X = np.array([[*th[:4], Ts[a], zz[a, b]]])
-                if not (sg.z_range[0] <= X[0, 5] <= sg.z_range[1]): continue
-                g = sg.predict_grad(X)[2][0]
-                rows.append([g[0], out[0][a, b], g[1], out[1][a, b], g[2], out[2][a, b]])
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else 48
+    paths = int(sys.argv[2]) if len(sys.argv) > 2 else 100_000
+    lib()
+    lo, hi = np.array([0.03, 0.55, -0.9, 0.01, 0.15]), np.array([0.43, 2.9, 0.4, 0.3, 2.0])
+    TH = lo + (hi - lo) * np.random.default_rng(SEED).random((n, 5))
+    sg, rows, t0 = default(), [], time.time()
+    with Pool(os.cpu_count()) as p:
+        for th, (G, TT, ZZ) in zip(TH, p.imap(work, [(i, th, paths) for i, th in enumerate(TH)])):
+            for a, T in enumerate(TT):
+                if not np.isfinite(T) or T < 0.1:
+                    continue
+                ok = np.isfinite(G[:, a]).all(0) & (ZZ[a] >= sg.z_range[0]) & (ZZ[a] <= sg.z_range[1])
+                X = np.array([[*th[:4], T, z] for z in ZZ[a][ok]])
+                if len(X):
+                    g = sg.predict_grad(X)[2]
+                    rows += [[u[0], m[0], u[1], m[1], u[2], m[2]] for u, m in zip(g, G[:, a, ok].T)]
     R = np.array(rows)
-    print(f"{len(idx)} parameter sets, {len(R)} (T, K) points, {N} paths, {time.time() - t0:.0f} s")
-    for n, c in zip(("d iv/dH", "d iv/deta", "d iv/drho"), (0, 2, 4)):
+    print(f"{n} parameter sets, {len(R)} points, {paths} paths, {time.time() - t0:.0f} s")
+    for nm, c in zip(("dH", "deta", "drho"), (0, 2, 4)):
         s, m = R[:, c], R[:, c + 1]
-        ok = np.isfinite(m)
-        s, m = s[ok], m[ok]
-        corr = np.corrcoef(s, m)[0, 1]
-        rel = np.median(np.abs(s - m)) / np.median(np.abs(m))
-        print(f"{n:10s} corr {corr:.4f}  median |surrogate - MC| / median |MC| = {rel:.3f}  "
-              f"median |MC| {np.median(np.abs(m)):.4f}")
-    np.save("surrogate/greeks_check.npy", R)
+        print(f"d iv/{nm:5s} corr {np.corrcoef(s, m)[0, 1]:.4f}  median |diff| / median |MC| {np.median(abs(s - m)) / np.median(abs(m)):.3f}")
+    np.save(os.path.join(os.path.dirname(__file__), "greeks_check.npy"), R)

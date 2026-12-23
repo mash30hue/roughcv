@@ -156,4 +156,6 @@ AI early-exercise premium:
 
 Held-out test (300 parameter sets x 9 strikes, 200k-path labels, spot 1): median premium error
 9.1e-5 (label noise 7e-5), p95 1.5e-3; 95% band coverage 95.8% on rows with precise labels.
+Re-checked for version 1.9 on 128 new parameter sets with the corrected engine: median 8.7e-5, p95 1.7e-3, coverage 95.4%.
+A retrained premium network was no better, so the premium model is unchanged; its European leg is the new instant model.
 The returned 95% band adds the European band and the premium band.

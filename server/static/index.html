@@ -230,7 +230,7 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 
 <section id="live">
 <div class="wrap">
-<h2>Today's market smiles: indices, crypto and commodities, calibrated in under a second</h2>
+<h2>Today's market smiles: indices, crypto and commodities, calibrated in about a second</h2>
 <p class="muted">Every hour (crypto around the clock, US-listed options during market hours) roughcv calibrates rough Bergomi (H, eta, rho, and a forward variance level per maturity) to each option chain using the AI model. Dots are market implied vols from mid quotes (or last trades when the market is closed); lines are the fitted model. Data is free and unofficial (Yahoo Finance, delayed; Deribit for crypto): a demonstration, not a trading signal.</p>
 <div class="mkt-groups"><div class="mkt-group"><span class="mkt-glabel">World indices</span><div class="mkt-tabs" role="tablist"><button type="button" class="mkt-tab active" data-sym="spx">S&amp;P 500</button><button type="button" class="mkt-tab" data-sym="ndx">Nasdaq-100</button><button type="button" class="mkt-tab" data-sym="efa">Developed ex-US</button><button type="button" class="mkt-tab" data-sym="eem">Emerging markets</button></div></div><div class="mkt-group"><span class="mkt-glabel">Crypto</span><div class="mkt-tabs" role="tablist"><button type="button" class="mkt-tab" data-sym="btc">Bitcoin</button><button type="button" class="mkt-tab" data-sym="eth">Ether</button></div></div><div class="mkt-group"><span class="mkt-glabel">Commodities</span><div class="mkt-tabs" role="tablist"><button type="button" class="mkt-tab" data-sym="gld">Gold</button><button type="button" class="mkt-tab" data-sym="slv">Silver</button><button type="button" class="mkt-tab" data-sym="uso">Crude oil</button></div></div></div>
 <div class="live-grid">
@@ -252,12 +252,12 @@ print(fit["params"], fit["H_interval95"], fit["rmse_vol_pts"])</pre></details>
 <section id="mc">
 <div class="wrap">
 <h2>Monte Carlo with provable variance reduction</h2>
-<p class="muted">The AI model is trained on, and can be checked against, these engines. Same accuracy with fewer paths; every estimate unbiased, every error bar honest.</p>
+<p class="muted">The AI model is trained on, and can be checked against, these engines. Same accuracy with fewer paths; every estimate unbiased for the chosen time grid, with honest error bars.</p>
 <div class="table-wrap">
 <table>
 <thead><tr><th>Model</th><th>Fewer paths</th><th>Method</th><th>Endpoint</th></tr></thead>
 <tbody>
-<tr><td class="model-col">Rough Bergomi</td><td class="gain">3x to 14x on calls; thousands of times on log payoffs</td><td>Signature, hedge and adapted Volterra control variates</td><td><details><summary>POST /v1/price/rough-bergomi</summary><pre>httpx.post("https://roughcv.onrender.com/v1/price/rough-bergomi",
+<tr><td class="model-col">Rough Bergomi</td><td class="gain">median 9x less work on calls (0.2x to 140x, weakest far out of the money); 700x or more on log payoffs</td><td>Signature, hedge and adapted Volterra control variates</td><td><details><summary>POST /v1/price/rough-bergomi</summary><pre>httpx.post("https://roughcv.onrender.com/v1/price/rough-bergomi",
            headers={"X-API-Key": KEY}, json={})  # see /docs for parameters</pre></details></td></tr>
 <tr><td class="model-col">Heston</td><td class="gain">28x at the money; up to 1,200x far out of the money</td><td>Spectral control variates and importance sampling</td><td><details><summary>POST /v1/price/heston</summary><pre>httpx.post("https://roughcv.onrender.com/v1/price/heston",
            headers={"X-API-Key": KEY}, json={})  # see /docs for parameters</pre></details></td></tr>

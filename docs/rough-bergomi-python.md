@@ -84,7 +84,7 @@ More than you may expect. These are implied volatilities for $H=0.1$, $\eta=1.9$
 At the money, 50 steps are enough. Out-of-the-money calls converge slowly.
 
 !!! warning "Watch the first cell of the kernel"
-    The kernel $(t-s)^{H-1/2}$ blows up at $s=t$. Schemes that replace it by a single number on the last time step (the hybrid scheme with $\kappa=0$) lose variance of order $\Delta t^{2H}$, which hardly shrinks when $H$ is small. In the example above such a scheme gives 12.25% at K = 1.1 even with 400 steps. roughcv's Monte Carlo engine, and the instant model trained on it, currently use this scheme, so check out-of-the-money calls independently when $H$ is about 0.1 or below. At the money the difference is about 0.1 volatility points.
+    The kernel $(t-s)^{H-1/2}$ blows up at $s=t$. Schemes that replace it by a single number on the last time step (the hybrid scheme with $\kappa=0$) lose variance of order $\Delta t^{2H}$, which hardly shrinks when $H$ is small. In the example above such a scheme gives 12.25% at K = 1.1 even with 400 steps. roughcv 1.8 and earlier used that scheme too. Since version 1.9 the weights are matched so that the variance of $Y_t$ is exact at every grid point, and the instant model was retrained on a finer simulation (2,048 steps, with the first cell simulated exactly); it gives 12.7% here.
 
 ## Fewer paths with control variates
 
@@ -102,9 +102,9 @@ print(f"speedup {r.speedup:.0f}x fewer paths than plain Monte Carlo")
 ```
 
 ```text
-price   0.06451
-95% CI  0.06427 to 0.06476
-speedup 17x fewer paths than plain Monte Carlo
+price   0.06417
+95% CI  0.06387 to 0.06447
+speedup 12x fewer paths than plain Monte Carlo
 ```
 
 The method is explained in [Concepts](concepts.md). To fit the model to market quotes, see [Greeks and calibration](calibration.md).

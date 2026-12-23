@@ -2,7 +2,7 @@
 
 Each day draws fresh random parameter sets (seeded by the date, so anyone can reproduce a day's check)
 inside each model's trained range and compares the AI's implied vols and 95% bands with:
-  rough Bergomi           conditional Monte Carlo on the training scheme (roughcv.audit.mc_smile, 20k paths)
+  rough Bergomi           conditional Monte Carlo, hybrid scheme with 1,024 steps (roughcv.audit.mc_smile, 20k paths)
   rough Bergomi + curve   the same Monte Carlo with the 4-bucket forward-variance curve
   rough Heston            the characteristic-function pricer (El Euch-Rosenbaum, Lewis formula)
 Writes live/out/accuracy/latest.json and appends live/out/accuracy/history.csv.

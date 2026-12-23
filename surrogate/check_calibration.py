@@ -1,11 +1,11 @@
-"""Parameter recovery: calibrate to high-precision Monte Carlo smiles (200k paths,
+"""Parameter recovery: calibrate to high-precision Monte Carlo smiles (hybrid scheme, 2,048 steps,
 independent of training) and compare fitted (H, eta, rho, xi) with the truth."""
 import os, sys, time
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from roughcv.calibrate import calibrate  # noqa
 
-d = np.load("surrogate/data_test_hp.npz")
+d = np.load("surrogate/data_test5.npz")
 n = int(os.environ.get("N", 60))
 mode = os.environ.get("MATS", "all")
 rng = np.random.default_rng(3)
@@ -16,7 +16,7 @@ for k in rng.permutation(len(d["theta"]))[:n]:
     for a in range(7):
         T = d["T"][k, a]
         if not np.isfinite(T) or T < 0.1: continue
-        for b in range(13):
+        for b in range(d["z"].shape[2]):
             z = d["z"][k, a, b]
             if not np.isfinite(z): continue
             q.append({"T": float(T), "K": float(np.exp(z * np.sqrt(th[3] * T))), "iv": float(d["iv"][k, a, b])})

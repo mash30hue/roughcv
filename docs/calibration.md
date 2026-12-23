@@ -20,8 +20,8 @@ anything outside is refused or excluded, never extrapolated.
 Gradients are exact: they are backpropagated through the networks in float64 (not finite
 differences). Because a network trained on price levels need not have accurate derivatives, we
 checked the model's dσ/dH, dσ/deta and dσ/drho against Monte Carlo bump-and-reprice with common
-random numbers (48 parameter sets, 200,000 paths, 4,368 strike-maturity points): correlations
-0.998, 0.9999 and 0.9998, median relative differences 3.0%, 0.8% and 1.2%
+random numbers (48 parameter sets, 100,000 paths, 2,048 steps, 4,890 strike-maturity points): correlations
+0.9988, 0.9998 and 0.9999, median relative differences 3.3%, 0.9% and 0.7%
 (`surrogate/check_greeks.py`).
 
 ```python
@@ -57,7 +57,7 @@ High-vol markets (crypto) are fitted on a slower clock and mapped back exactly, 
 invariance T → cT, xi → xi/c, eta → eta c^-H (`time_scale` in the output).
 
 **Error bars.** H gets a profile-likelihood 95% interval (`H_interval95`: refit the other parameters
-on a grid of H); the others get Jacobian standard errors scaled by max(1, reduced chi-square).
+at each H and find where the fit becomes significantly worse); the others get Jacobian standard errors scaled by max(1, reduced chi-square).
 `corr_H_eta` shows how entangled H and eta are.
 
 **Diagnostics.** `quotes[]` has model vol, residual and the model's 95% band per quote; quotes the
@@ -65,9 +65,17 @@ model cannot price are listed with `excluded` and a reason. `warnings` flags one
 maturities spanning less than a factor of 2, parameters on the edge of the range, and butterfly
 arbitrage in the fitted smile.
 
-**Accuracy.** On 40 independent 200,000-path Monte Carlo smiles (7 maturities each), median
-absolute errors were H 0.007, eta 0.015, rho 0.001 and xi 0.08%, and the true H fell inside the
-95% interval in 98% of fits (`surrogate/check_calibration.py`). Fits take 0.3 to 0.6 s.
+**Accuracy.** On 45 noise-free surfaces priced independently of the training runs (200,000 paths), median
+absolute errors were H 0.002, eta 0.005, rho 0.001 and xi 0.1% (`python benchmarks/run.py surrogate`). A fit takes about
+a second on one core.
+
+**How far to trust the H interval.** With random quote noise added to independent prices, the 95% interval contained
+the true H in 92.5% of 147 fits, slightly less than it should. Most misses were narrow, and they were more common for H below 0.05
+(8 of 10 covered). Treat the interval as a little too short, and an H below 0.05 with extra care.
+
+!!! note "Fixed in 1.9"
+    Earlier versions could return exactly H = 0.12 when the data pointed slightly elsewhere, because the quote weights
+    changed during the fit. They also often gave no interval when H was sharply determined. Both are fixed.
 
 ## Live market smiles
 
@@ -95,9 +103,9 @@ medians, 90% intervals, correlations, 200 posterior draws, and 90% posterior-pre
 strikes. Likelihood: residuals scaled by quote spread and the surrogate's own error band, tempered by the reduced
 chi-square when the model misfits. Sampler: Metropolis with the Laplace covariance as proposal, started at the best fit.
 
-Validation (`surrogate/check_bayes.py`, 30 synthetic smiles, 3 maturities x 9 strikes, 0.3 vol pt quote noise):
-the true parameters fell inside the 90% intervals for H 100%, eta 97%, rho 90%, xi 93% of fits, so the intervals are
-calibrated to slightly conservative. Use the draws to price exotics under parameter uncertainty: run the Monte Carlo
+Validation (`surrogate/check_bayes.py`, 40 synthetic smiles, 3 maturities x 9 strikes, 0.3 vol pt quote noise):
+the true parameters fell inside the 90% intervals for H 95%, eta 88%, rho 90%, xi 85% of fits, close to the target
+given only 40 fits. These smiles come from the instant model itself, so model error is not tested here. Use the draws to price exotics under parameter uncertainty: run the Monte Carlo
 endpoint on a few dozen draws and take quantiles, which gives a model-uncertainty reserve rather than a single price.
 
 ## Exact forward-variance curve (`/v1/calibrate/rough-bergomi/curve`)
@@ -116,7 +124,7 @@ Check on a synthetic surface (4 maturities, true \(H=0.12,\eta=1.8,\rho=-0.75\),
 
 | method | H | eta | rho | rmse (vol pts) |
 |---|---|---|---|---|
-| flat level per maturity | 0.143 | 1.89 | -0.741 | 0.034 |
-| exact curve (2 passes) | 0.120 | 1.81 | -0.753 | 0.009 |
+| flat level per maturity | 0.140 | 1.89 | -0.729 | 0.038 |
+| exact curve (2 passes) | 0.120 | 1.80 | -0.749 | 0.006 |
 
-The flat approximation biases H upward; the exact pass removes it. Takes a few seconds locally.
+Medians over 5 simulations (`surrogate/check_curve_calibration.py`). The flat approximation biases H upward; the exact pass removes it. Takes a few seconds locally.
