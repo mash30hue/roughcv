@@ -116,7 +116,9 @@ class Calibrator:
         if len(d.T) < 4:
             raise ValueError(f"need at least 4 usable quotes, got {len(d.T)}")
         self.k = np.log(d.K / d.F)
+        self.mats = np.unique(d.T)                       # maturities that still have usable quotes
         self.mat_idx = np.searchsorted(self.mats, d.T)
+        self.w = None
         self.xi0 = np.array([xi0[t] for t in self.mats])
         self.Tbar = float(np.exp(np.mean(np.log(self.mats))))
         self.n_xi = len(self.mats) if xi_mode == "per_maturity" else 1
@@ -152,8 +154,18 @@ class Calibrator:
         return X, z, zc, eta_c != eta, (H, eta, rho, xis, xi_q)
 
     def _weights(self, X, s):
-        sur = self.sg.half_width(X, s, 68)
-        return 1.0 / np.sqrt(self.d.spread ** 2 + sur ** 2)
+        """Residual weights, held fixed while the parameters move.
+
+        The surrogate's error band depends on the parameters, and jumps between its calibration bins (H = 0.12).
+        Weights that moved with the parameters rewarded fits for landing where the band is wide, which pulled H
+        towards 0.12 (versions up to 1.8). So: quote spreads only at first, then the band at the current fit."""
+        return self.w if self.w is not None else 1.0 / self.d.spread
+
+    def _update_weights(self, x):
+        self.w = None
+        X, *_ = self._rows(x)
+        _, s = self.sg.predict_rows(X)
+        self.w = 1.0 / np.sqrt(self.d.spread ** 2 + self.sg.half_width(X, s, 68) ** 2)
 
     def residuals(self, x):
         X, *_ = self._rows(x)
@@ -179,7 +191,8 @@ class Calibrator:
             J[np.arange(len(z)), 3 + self.mat_idx] = dxi
         return J * w[:, None]
 
-    def fit(self, starts=8, fixed_H=None):
+    def fit(self, starts=8, fixed_H=None, refine=True):
+        self.w = None
         lo, hi = self.bounds()
         if fixed_H is not None:
             lo, hi = lo.copy(), hi.copy()
@@ -198,6 +211,10 @@ class Calibrator:
                                 x_scale="jac", xtol=1e-10, ftol=1e-10, max_nfev=200)
             if best is None or res.cost < best.cost:
                 best = res
+        for _ in range(2 if refine else 0):              # iteratively reweighted: band at the fit, then refit
+            self._update_weights(best.x)
+            best = least_squares(self.residuals, np.clip(best.x, lo + 1e-12, hi - 1e-12), jac=self.jac, bounds=(lo, hi),
+                                 method="trf", x_scale="jac", xtol=1e-10, ftol=1e-10, max_nfev=200)
         return best
 
     def profile_H(self, x_best, cost_best, scale, n=13):
@@ -217,6 +234,47 @@ class Calibrator:
                               x_scale="jac", max_nfev=100)
             out.append(2 * (r.cost - cost_best) / scale)
         return grid, np.array(out)
+
+    def interval_H(self, x_best, cost_best, scale, level=0.95, iters=9):
+        """Profile-likelihood interval for H: the H on each side where chi2(H) crosses its quantile.
+
+        The edges are found by stepping out from the optimum and bisecting (re-fitting the other
+        parameters each time), so the interval is resolved however sharply the quotes pin H down."""
+        crit, (blo, bhi) = chi2.ppf(level, 1), self.box[0]
+        lo, hi = self.bounds()
+
+        def excess(H, x0):
+            lo2, hi2 = lo.copy(), hi.copy()
+            lo2[0], hi2[0] = H - 1e-9, H + 1e-9
+            x = x0.copy()
+            x[0] = H
+            r = least_squares(self.residuals, np.clip(x, lo2 + 1e-12, hi2 - 1e-12), jac=self.jac, bounds=(lo2, hi2),
+                              method="trf", x_scale="jac", max_nfev=60)
+            return 2 * (r.cost - cost_best) / scale - crit, r.x
+        out = []
+        for side, edge in ((-1, blo), (1, bhi)):
+            a, xa, step, b = x_best[0], x_best, 0.004, None
+            while b is None:
+                H = min(max(a + side * step, blo), bhi)
+                f, x = excess(H, xa)
+                if f > 0:
+                    b = H
+                elif H == edge:                          # not rejected up to the edge of the model's range
+                    break
+                else:
+                    a, xa, step = H, x, 2 * step
+            if b is None:
+                out.append(float(edge))
+                continue
+            for _ in range(iters):
+                mid = 0.5 * (a + b)
+                f, x = excess(mid, xa)
+                if f > 0:
+                    b = mid
+                else:
+                    a, xa = mid, x
+            out.append(float(b))
+        return out
 
 
 def butterfly_violations(sg, H, eta, rho, xi, T, F, n=121):
@@ -296,10 +354,20 @@ def calibrate(quotes, S0=1.0, r=0.0, q=0.0, forwards=None, xi_mode="flat", start
         stderr["xi"] = {f"{t / c:g}": float(v * c) for t, v in zip(cal.mats, se[3:])}
     H_interval = None
     if profile:
-        grid, prof = cal.profile_H(res.x, res.cost, scale)
-        ok = prof <= chi2.ppf(0.95, 1)
-        if ok.any():
-            H_interval = [float(grid[ok].min()), float(grid[ok].max())]
+        H_interval = cal.interval_H(res.x, res.cost, scale)
+        grid, prof = cal.profile_H(res.x, res.cost, scale)          # a second plausible region, if any, widens it
+        ok = grid[prof <= chi2.ppf(0.95, 1)]
+        if len(ok):
+            H_interval = [min(H_interval[0], float(ok.min())), max(H_interval[1], float(ok.max()))]
+        # The profile treats the surrogate's errors as independent across quotes, but they move together.
+        # Add the spread of H over the ensemble members (first order: dH = G dev) in quadrature.
+        Xm, *_ = cal._rows(res.x)
+        P = cal.sg.predict_members(Xm)
+        Jm = cal.jac(res.x)
+        G = (np.linalg.pinv(Jm.T @ Jm) @ Jm.T)[0] * cal._weights(Xm, P.std(0))
+        s_model = float(np.std((P - P.mean(0)) @ G))
+        H_interval = [float(np.clip(H + sg_ * math.hypot(abs(e - H), 1.96 * s_model), cal.box[0][0], cal.box[0][1]))
+                      for sg_, e in zip((-1, 1), H_interval)]
     b = cal.box
     on_edge = [nm for nm, v, (lo, hi) in zip(("H", "eta", "rho"), (H, eta, rho), b[:3])
                if min(v - lo, hi - v) < 1e-3 * (hi - lo)]

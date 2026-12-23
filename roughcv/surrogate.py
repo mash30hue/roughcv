@@ -65,14 +65,15 @@ class Surrogate:
         self.eps = float(d["eps"])
         M, L = int(d["members"]), int(d["n_layers"])
         self.layers = [[(d[f"W{e}_{l}"], d[f"b{e}_{l}"]) for l in range(L)] for e in range(M)]
+        self._layers64 = [[(W.astype(np.float64), b.astype(np.float64)) for W, b in net] for net in self.layers]
         self.q = {lv: np.asarray(d[f"q{lv}"], dtype=float) for lv in (68, 95, 99)} if calibrated else {}
         self.scaling = ({k: tuple(float(v) for v in d[f"scale_{k}"]) for k in ("eta", "v", "z")}
                         if "scale_eta" in d.files else DEFAULT_SCALING)
         self.z_bins = tuple(float(v) for v in d["z_bins"]) if "z_bins" in d.files else Z_BINS
         self.version = str(d["version"]) if "version" in d.files else "v2"
 
-    def predict_rows(self, X):
-        """(mean iv, ensemble std) for raw rows (H, eta, rho, xi, T, z)."""
+    def predict_members(self, X):
+        """Implied vol of each ensemble member, shape (members, n), for raw rows (H, eta, rho, xi, T, z)."""
         S = scale_inputs(X, self.box, scaling=self.scaling)
         outs = []
         for net in self.layers:
@@ -82,7 +83,11 @@ class Surrogate:
                 if i < len(net) - 1:
                     h = _silu(h)
             outs.append(np.sqrt(np.asarray(X, dtype=float)[:, 3]) * np.exp(h[:, 0].astype(np.float64)))
-        o = np.stack(outs)
+        return np.stack(outs)
+
+    def predict_rows(self, X):
+        """(mean iv, ensemble std) for raw rows (H, eta, rho, xi, T, z)."""
+        o = self.predict_members(X)
         return o.mean(0), o.std(0)
 
     def predict_grad(self, X):
@@ -107,21 +112,22 @@ class Surrogate:
         J[:, 3, 3], J[:, 3, 4] = c3 / xi, c3 / T
         J[:, 4, 5] = 2.0 / (self.scaling["z"][1] - self.scaling["z"][0])
         ivs, grads = [], []
-        for net in self.layers:
-            h, g = S, np.broadcast_to(np.eye(5), (n, 5, 5)).copy()   # g = d h / d scaled
+        for net in self._layers64:
+            h, slopes = S, []
             for i, (W, b) in enumerate(net):
-                W, b = W.astype(np.float64), b.astype(np.float64)
                 a = h @ W + b
-                g = g @ W
                 if i < len(net) - 1:
                     sg = 1.0 / (1.0 + np.exp(-a))
                     h = a * sg
-                    g = g * (sg * (1.0 + a * (1.0 - sg)))[:, None, :]
+                    slopes.append(sg * (1.0 + a * (1.0 - sg)))
                 else:
                     h = a
             out = h[:, 0]
+            g = np.broadcast_to(net[-1][0][:, 0], (n, len(net[-1][0])))      # reverse mode: d out / d layer input
+            for (W, _), sl in zip(net[-2::-1], slopes[::-1]):
+                g = (g * sl) @ W.T
             iv = np.sqrt(xi) * np.exp(out)
-            dout = np.einsum("na,nab->nb", g[:, :, 0], J)        # d out / d raw
+            dout = np.einsum("na,nab->nb", g, J)        # d out / d raw
             d_iv = iv[:, None] * dout
             d_iv[:, 3] += iv / (2.0 * xi)                          # iv = sqrt(xi) exp(out)
             ivs.append(iv)
