@@ -52,6 +52,8 @@ def main():
     ap.add_argument("--width", type=int, default=64)
     ap.add_argument("--depth", type=int, default=3)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--teacher", help="earlier model: pretrain on its predictions, then fine-tune on the labels. The early-exercise "
+                    "premium changes little between simulation schemes, so far fewer new labels are needed")
     ap.add_argument("--level", type=float, default=0.95)
     a = ap.parse_args()
     torch.set_num_threads(int(os.environ.get("TORCH_THREADS", "4")))
@@ -85,7 +87,33 @@ def main():
             p = net(Sca_t).squeeze(-1).numpy()
         print(f"  epoch {ep:4d}  cal RMSE {np.sqrt(np.mean((p - yca) ** 2)):.5f}", flush=True)
 
-    nets = [T.fit(Str, ytr, wtr, a.epochs, a.seed + 100 * (e + 1), a.width, a.depth, log) for e in range(a.members)]
+    if a.teacher:
+        from scipy.stats import qmc
+        from roughcv.surrogate_american import AmericanSurrogate
+        u = qmc.Sobol(7, seed=a.seed).random(2 ** 17)
+        raw = np.column_stack([BOX[:4, 0] + u[:, :4] * (BOX[:4, 1] - BOX[:4, 0]),
+                               np.exp(np.log(T_RANGE[0]) + u[:, 4] * np.log(T_RANGE[1] / T_RANGE[0])),
+                               BOX[4, 0] + u[:, 5] * (BOX[4, 1] - BOX[4, 0]), Z_RANGE[0] + u[:, 6] * (Z_RANGE[1] - Z_RANGE[0])])
+        yt = AmericanSurrogate(a.teacher)._forward(raw)[0].astype(np.float32)
+        Sp, one = S(feats(raw)), np.ones(len(yt), np.float32)
+        nets = []
+        for e in range(a.members):
+            net = T.fit(Sp, yt, one, 120, a.seed + 100 * (e + 1), a.width, a.depth, log)
+            opt = torch.optim.Adam(net.parameters(), lr=5e-4)
+            sch = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=a.epochs, eta_min=1e-6)
+            Xt_, yt_, wt_ = map(torch.from_numpy, (Str, ytr, wtr))
+            g = torch.Generator().manual_seed(a.seed + e)
+            for ep in range(1, a.epochs + 1):
+                for b in torch.randperm(len(Xt_), generator=g).split(2048):
+                    opt.zero_grad()
+                    torch.mean(wt_[b] * (net(Xt_[b]).squeeze(-1) - yt_[b]) ** 2).backward()
+                    opt.step()
+                sch.step()
+                if ep % 25 == 0:
+                    log(net, ep)
+            nets.append(net)
+    else:
+        nets = [T.fit(Str, ytr, wtr, a.epochs, a.seed + 100 * (e + 1), a.width, a.depth, log) for e in range(a.members)]
 
     def pred(Sx):
         with torch.no_grad():
@@ -100,8 +128,8 @@ def main():
     q = np.array([conformal(score[b_ca == b], min(1.0, a.level * (1 + 1.0 / max(len(np.unique(gca[b_ca == b])), 1))))
                   for b in range(len(zb) + 1)])
 
-    if os.path.exists(a.test):
-        Xt, Yt, SEt = load([a.test])
+    if glob.glob(a.test):
+        Xt, Yt, SEt = load(sorted(glob.glob(a.test)))
         mt, st = pred(S(feats(Xt)))
         r, T_ = Xt[:, 5], Xt[:, 4]
         K = np.exp(r * T_) * np.exp(Xt[:, 6] * np.sqrt(Xt[:, 3] * T_))

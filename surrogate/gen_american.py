@@ -2,14 +2,14 @@
 
 For each parameter set (H, eta, rho, xi, T, r) one set of Monte Carlo paths is simulated and
 reused (common random numbers) for every strike.  The American put is priced by
-Longstaff-Schwartz with 50 equally spaced exercise dates (a lower bound: the policy regresses
+Longstaff-Schwartz with 50 equally spaced exercise dates on a 200-step simulation (a lower bound: the policy regresses
 on the spot only, as is standard).  The label is the early-exercise premium in units of its
 model-free upper bound,
 
     y = (American - European) / (K (1 - exp(-r T)))   in [0, 1],
 
 with both prices from the same test paths, so most Monte Carlo noise cancels.  The European
-part is then supplied by the rough Bergomi v4 surrogate at serving time.
+part is then supplied by the rough Bergomi surrogate at serving time.
 
 Strikes: K = F exp(z sqrt(xi T)), F = S0 exp(r T), z on a 9-point grid in [-3, 3].
 Resumable: progress is saved every 25 sets to OUT.partial.npz.
@@ -30,7 +30,7 @@ from roughcv.models import RoughBergomi  # noqa: E402
 BOX = {"H": (0.02, 0.45), "eta": (0.5, 4.0), "rho": (-0.95, 0.5), "xi": (0.01, 0.36), "r": (0.005, 0.10)}
 T_LO, T_HI = 1.0 / 52, 2.0
 Z = np.linspace(-3.0, 3.0, 9)
-N_STEPS = 50
+N_STEPS, EVERY = 200, 4   # simulate on 200 steps, exercise on every 4th: 50 dates
 
 
 class _Replay:
@@ -46,7 +46,7 @@ class _Replay:
             d = dict(self.model.simulate(n, rng))
             t = np.asarray(d["t"], dtype=float)
             d["S"] = d["S"] * np.exp(self.r * t)[None, :]
-            out = {"S": d["S"], "t": t}
+            out = {"S": d["S"][:, ::EVERY], "t": t[::EVERY]}
             self.cache.append(out)
         self.i += 1
         return out

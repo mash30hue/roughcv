@@ -1,9 +1,15 @@
-"""Rough Bergomi simulation with the Riemann-sum (kappa = 0) hybrid scheme
-and optimal evaluation points (Bennedsen, Lunde and Pakkanen 2017).
+"""Rough Bergomi simulation with a variance-matched Riemann-sum scheme.
 
-The scheme is an exact functional of the Brownian increments on the grid, so
-signature control variates built from the same increments have no
-discretisation floor (Paper 05, Section 11).
+Y_i = sum_k w_k dW_{i-k+1} with w_k^2 dt = (k dt)^(2H) - ((k-1) dt)^(2H), the exact variance that
+kernel cell k carries.  So Var Y_t = t^(2H) holds exactly on the grid, for every step size.
+
+Up to version 1.8 the weights were the optimal-point weights of the hybrid scheme with kappa = 0
+(Bennedsen, Lunde and Pakkanen 2017), which lose variance of order dt^(2H) in the first cell.  For small
+H that hardly shrinks with the step size and made out-of-the-money calls too cheap, by up to about
+2 vol points at H = 0.05.  ``scheme="riemann"`` keeps the old weights for reproducing earlier results.
+
+Both schemes are exact functionals of the Brownian increments on the grid, so signature control
+variates built from the same increments have no discretisation floor (Paper 05, Section 11).
 """
 from __future__ import annotations
 
@@ -20,11 +26,16 @@ class RoughBergomi:
     xi: float = 0.04
     S0: float = 1.0
     T: float = 1.0
-    n_steps: int = 64
+    n_steps: int = 256
+    scheme: str = "matched"   # or "riemann" (versions up to 1.8)
 
     def _kernel_weights(self) -> np.ndarray:
         n, a = self.n_steps, self.H - 0.5
         k = np.arange(1, n + 1, dtype=float)
+        if self.scheme == "matched":
+            return np.sqrt((k ** (2 * self.H) - (k - 1) ** (2 * self.H)) * (self.T / n) ** (2 * self.H) * n / self.T)
+        if self.scheme != "riemann":
+            raise ValueError(f"unknown scheme {self.scheme!r}: use 'matched' or 'riemann'")
         b = ((k ** (a + 1) - (k - 1) ** (a + 1)) / (a + 1)) ** (1 / a)
         return np.sqrt(2 * self.H) * (b / n * self.T) ** a
 

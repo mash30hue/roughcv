@@ -26,6 +26,12 @@ and freezes them, so prices are unbiased and confidence intervals are honest.
 
 **Guides:** [Rough Bergomi in Python](https://mash30hue.github.io/roughcv/rough-bergomi-python/) · [Rough Heston in Python](https://mash30hue.github.io/roughcv/rough-heston-python/) · [Heston variance reduction](https://mash30hue.github.io/roughcv/heston-variance-reduction/)
 
+## New in 1.9: more accurate rough Bergomi
+
+* **Pricing fix.** The rough Bergomi engine used kernel weights that lost part of the volatility driver's variance, so out-of-the-money calls were too cheap for small H (by up to about 2 vol points at H = 0.05). It now uses variance-matched weights and 256 steps by default. `RoughBergomi(scheme="riemann", n_steps=64)` reproduces earlier results.
+* **Retrained AI models.** The instant, forward-curve and American models are trained on a much finer simulation. Against accurate test prices, the 95th-percentile error of the instant model fell from 1.10 to 0.15 vol points, and its 95% band now covers 96.6% (before: 80.8%).
+* **Independent audit.** The audit and the daily accuracy check now use a different, finer scheme from the engine.
+
 ## New in 1.8
 
 * **[Rough Vol Monitor](https://roughcv.onrender.com/monitor)**: live fitted H, eta and rho for world indices, commodities and crypto, with smiles, a roughness gauge and the AI surface.
@@ -47,8 +53,8 @@ Docker: `docker build -t roughcv . && docker run -p 8000:8000 -v roughcv-data:/d
 
 `POST /v1/instant/rough-bergomi` (and `roughcv.surrogate.default().price(...)`) returns rough Bergomi
 implied vols and prices from a neural surrogate trained on roughcv's own Monte Carlo, in well under a
-millisecond, with calibrated error bars: median error 0.019 vol points (at the Monte Carlo noise floor of the test labels) and 95.0% coverage of the 95% band
-on 384 unseen parameter sets priced with 200,000 paths. Out-of-range inputs are refused, never
+millisecond, with calibrated error bars: median error 0.015 vol points and 96.6% coverage of the 95% band
+on 256 unseen parameter sets priced with 200,000 paths and 2,048 time steps. Out-of-range inputs are refused, never
 extrapolated. Details: [docs/instant.md](docs/instant.md); training code in `surrogate/`.
 
 The same model gives exact **Greeks** (`/v1/instant/rough-bergomi/greeks`; checked against Monte
@@ -65,7 +71,7 @@ fits it every hour to world index, commodity and crypto option smiles (`live/`).
 
 ## Exact forward-variance curves
 
-`POST /v1/instant/rough-bergomi/curve` prices a rough Bergomi smile under a whole forward-variance curve in milliseconds (median error 0.057 vol points, 4x better than a flat level with the same variance-swap value).
+`POST /v1/instant/rough-bergomi/curve` prices a rough Bergomi smile under a whole forward-variance curve in milliseconds (median error 0.052 vol points, 4x better than a flat level with the same variance-swap value).
 `POST /v1/calibrate/rough-bergomi/curve` fits rough Bergomi with a full term structure xi0(t), made exact by a Monte Carlo correction, and returns the model-free curve from variance swaps. On a synthetic surface it removed a +0.02 bias in H. See docs/calibration.md.
 
 ## Heston and SABR

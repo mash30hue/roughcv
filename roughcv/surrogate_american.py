@@ -1,4 +1,4 @@
-"""Instant American puts under rough Bergomi: European put from the v4 surrogate plus an AI
+"""Instant American puts under rough Bergomi: European put from the instant model plus an AI
 early-exercise premium (EEP) trained by surrogate/train_american.py on Longstaff-Schwartz labels
 (50 exercise dates, spot-only regression, so the labels are a lower bound for the American price).
 

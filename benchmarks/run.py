@@ -149,12 +149,14 @@ def bench_american(n=8):
 
 # ---------------------------------------------------------------- rough Bergomi vs big plain MC
 def bench_rbergomi(n=8):
+    from roughcv.audit import mc_smile
+    from roughcv.calibrate import black_iv
     rows = []
     pts = sobol(n, [(0.05, 0.45), (0.8, 2.5), (-0.95, -0.3), (0.02, 0.09), (0.25, 1.5)], SUITE_SEED + 3)
     for i, (H, eta, rho, xi, T) in enumerate(pts):
         for j, mny in enumerate([-1.0, 0.0, 1.0]):
             K = round(math.exp(mny * math.sqrt(xi * T)), 4)
-            m = RoughBergomi(H=H, eta=eta, rho=rho, xi=xi, S0=1.0, T=T, n_steps=64)
+            m = RoughBergomi(H=H, eta=eta, rho=rho, xi=xi, S0=1.0, T=T)
             r, t_cv = timed(price, m, "call", strike=K, features="adapted+hedge", level=3, n_fit=20_000, n_test=20_000, seed=31 * i + j)
             # independent reference: plain MC, 10x the paths, different seed
             rng = np.random.default_rng(10_000 + 31 * i + j)
@@ -163,6 +165,10 @@ def bench_rbergomi(n=8):
             tau = plain_time_per_path(m, lambda s, K=K: np.maximum(s["S"][:, -1] - K, 0.0))
             rows.append(_row("rough_bergomi", i, j, dict(H=H, eta=eta, rho=rho, xi=xi, T=T, K=K, kind="call"), r.price, r.stderr,
                              r.plain_stderr, 20_000, t_cv, tau, ref, ref_se, "plain MC, 200k paths", method="adapted+hedge CV"))
+            # discretisation check against a different, finer scheme (hybrid kappa = 1, 2,048 steps)
+            fine, fse = mc_smile(H, eta, rho, xi, T, [K], n_paths=100_000, n_steps=2048, seed=7_000 + 31 * i + j)
+            rows[-1]["iv_gap_fine_vol_pts"] = 100 * float(black_iv(r.price, 1.0, K, T) - fine[0])
+            rows[-1]["iv_fine_stderr_vol_pts"] = 100 * float(fse[0])
             print("rbergomi", i, j, rows[-1]["variance_ratio"], rows[-1]["z"], flush=True)
     return rows
 
@@ -182,12 +188,13 @@ def bench_surrogate(n=48, n_paths=200_000):
 
     from roughcv.calibrate import calibrate
     from roughcv.surrogate import default
-    from surrogate.gen_data import BOX, label
+    from surrogate.gen_data5 import BOX, label_set
     sg = default()
     b = [BOX["H"], BOX["eta"], BOX["rho"], BOX["xi"], (0.1, 2.0)]
     pts = np.array(sobol(n, b, SUITE_SEED + 4))
     with Pool(max(1, (os.cpu_count() or 2) - 1)) as pool:
-        labs = pool.starmap(label, [(th, n_paths, 50_000 + k, "random") for k, th in enumerate(pts)])
+        labs = pool.map(label_set, [(k, (th[0], th[1], th[4]), [(th[2], th[3])], n_paths, 50_000) for k, th in enumerate(pts)])
+    labs = [tuple(a[0] for a in lab[1:]) for lab in labs]
     err, cov, rec = [], [], []
     for th, (iv, se, Ts, zz) in zip(pts, labs):
         q = []
@@ -243,6 +250,9 @@ def summarise(rows):
                   "work_speedup": {"min": float(wk.min()), "median": float(np.median(wk)), "max": float(wk.max())},
                   "abs_z": {"median": float(np.median(np.abs(z))), "max": float(np.abs(z).max()), "share_above_2": float(np.mean(np.abs(z) > 2))},
                   "reference": rs[0]["reference_name"]}
+        if sec == "rough_bergomi":
+            g = np.abs([r["iv_gap_fine_vol_pts"] for r in rs])
+            s[sec]["iv_gap_fine_vol_pts"] = {"median": float(np.median(g)), "max": float(g.max())}
         if sec == "american":
             s[sec]["reference_inside_price_range"] = float(np.mean([r["ref_in_range"] for r in rs]))
     return s

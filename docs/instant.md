@@ -61,30 +61,33 @@ $$\hat\sigma \pm q_{\text{level}}(\text{bin}) \,\big(s_{\text{ens}} + 0.0005\big
 
 where $\hat\sigma$ and $s_{\text{ens}}$ are the ensemble mean and standard deviation, and the quantile $q$ is set separately in 6 bins (deep out-of-the-money puts, middle, out-of-the-money calls, each for $H < 0.12$ and $H \ge 0.12$), so coverage holds region by region, not only on average. Calibration counts parameter sets, not rows, because the rows of one Monte Carlo run are dependent. Prices are increasing in vol, so the vol band maps to the price band through the Black formula.
 
-On an independent test set of 384 parameter sets priced with 200,000 paths each (model v4: H 0.02 to 0.45, eta 0.5 to 4, rho -0.95 to 0.5, xi 0.01 to 0.36, T 1 week to 2 years):
+On an independent test set of 256 parameter sets priced with 200,000 paths and 2,048 time steps each (model v5: H 0.02 to 0.45, eta 0.5 to 4, rho -0.95 to 0.5, xi 0.01 to 0.36, T 1 week to 2 years):
 
 | | All | Deep OTM puts ($z<-1.5$) | OTM calls ($z>1.2$) | $T<0.1$ | $T \in [0.1, 0.3]$ | $H < 0.1$ | $\rho>0$ |
 |---|---|---|---|---|---|---|---|
-| Median abs. error (vol pts) | 0.019 | 0.029 | 0.022 | 0.016 | 0.022 | 0.024 | 0.014 |
-| 95th percentile (vol pts) | 0.151 | 0.190 | 0.203 | 0.127 | 0.156 | 0.190 | 0.112 |
-| 95% band coverage | 95.0% | 94.3% | 95.4% | 96.5% | 94.1% | 95.3% | 98.2% |
+| Median abs. error (vol pts) | 0.015 | 0.026 | 0.016 | 0.012 | 0.016 | 0.032 | 0.012 |
+| 95th percentile (vol pts) | 0.147 | 0.184 | 0.190 | 0.134 | 0.120 | 0.329 | 0.107 |
+| 95% band coverage | 96.6% | 97.0% | 96.2% | 97.2% | 97.1% | 94.5% | 97.4% |
 
-The 68% and 99% bands covered 67.2% and 99.4%. Median half-width of the 95% band: 0.133 vol points. The test labels' own Monte Carlo noise is about 0.023 vol points (higher variance and vol of vol make the labels noisier), so the measured error is at the noise floor. On the previous model's narrower test set (v3 range) v4 scores median 0.012 / p95 0.079 vol pts against v3's 0.011 / 0.085, so widening the range cost nothing there. The bands were calibrated on a separate set of 768 parameter sets, also priced with 200,000 paths.
+The 68% and 99% bands covered 74.6% and 99.7%. Median half-width of the 95% band: 0.121 vol points. The test labels' own Monte Carlo noise is about 0.019 vol points. The bands were calibrated on a separate set of 512 parameter sets priced with 100,000 paths.
 
-The bands describe the surrogate's error relative to roughcv's Monte Carlo engine, not model risk and not the time discretisation of that engine. For an independent number, call the Monte Carlo endpoint.
+The bands describe the surrogate's error relative to that fine simulation, not model risk. The simulation's own remaining time-step error is about 0.1 vol points or less in most of the range, and a little more in the wings for $H$ near 0.05 and below.
+
+!!! note "Correction: models up to v4 (roughcv 1.8 and earlier)"
+    Earlier models learnt from a simulation that lost part of the volatility driver's variance in the first kernel cell. On the test set above, v4 has a median error of 0.035 and a 95th percentile of 1.10 vol points, and its 95% band covers 80.8% (37.9% for $H<0.1$). Out-of-the-money calls were too cheap for small $H$. The accuracy figures published for v4 compared it with the same simulation, so they did not show this. Please upgrade to 1.9.
 
 ## How it was trained
 
 - **Inputs.** For rough Bergomi with flat $\xi$, rescaling time $t = uT$ shows that $\sigma_{BS}/\sqrt{\xi}$ depends only on $(H,\ \eta T^H,\ \rho,\ \xi T,\ z)$ with $z = \log(K/F)/\sqrt{\xi T}$. The networks learn $\log(\sigma_{BS}/\sqrt{\xi})$ on these 5 inputs.
-- **Labels.** 8,192 parameter sets (scrambled Sobol), each simulated with the roughcv engine (hybrid scheme, 256 steps over its own horizon, so every label has at least 64 steps) and 20,000 antithetic paths. Conditional Monte Carlo given the volatility driver turns each payoff into a Black price, and the exact martingale $E[S_1] = 1$ is used as a control variate. Each run gives up to 7 maturities and 13 random strikes per maturity.
-- **Model.** 5 independently initialised MLPs with SiLU activations, trained with Adam and cosine decay on squared error in log vol. The weights ship inside the Python package (`roughcv/data/rbergomi_surrogate.npz`, 174 kB) and are evaluated with numpy.
+- **Labels.** 12,288 parameter sets (scrambled Sobol): 4,096 volatility simulations with 20,000 antithetic paths, each priced for three pairs of $(\rho, \xi)$. The simulation is the hybrid scheme with $\kappa=1$ (first kernel cell exact) on 2,048 steps over its own horizon, so every label has at least 512 steps. Conditional Monte Carlo given the volatility driver turns each payoff into a Black price, and the exact martingale $E[S_1] = 1$ is used as a control variate. Each run gives up to 7 maturities and 15 random strikes per maturity.
+- **Model.** 5 independently initialised MLPs with SiLU activations, trained with Adam and cosine decay on squared error in log vol. The weights ship inside the Python package (`roughcv/data/rbergomi_surrogate.npz`, 371 kB) and are evaluated with numpy.
 - **Design review.** The design was cross-checked against an independent review by Gemini; the 5-input scaling, Mondrian bins, group-level calibration and the minimum step count came from that review.
 
 ## Limitations
 
 - Rough Bergomi only, with flat forward variance.
 - European calls and puts only.
-- Accuracy is relative to the Monte Carlo engine, including its time discretisation, which is largest for small $H$.
+- Accuracy is relative to the fine simulation used for the labels, including its small time-step error, which is largest for small $H$.
 
 ## In Python
 
@@ -97,8 +100,7 @@ print(smile["iv"], smile["iv_low"], smile["iv_high"])
 
 ### Positive correlation
 For rho > 0 the continuous-time rough Bergomi price process is a strict local martingale (Gassiat 2019), so
-"the" model price is ambiguous. The surrogate is trained on the discretised scheme used by roughcv's Monte
-Carlo engine, in which each step is an exact exponential martingale increment, and it prices that scheme.
+"the" model price is ambiguous. The surrogate is trained on a discretised scheme in which each step is an exact exponential martingale increment, and it prices that scheme.
 Treat fits with rho > 0 (typical for crypto and some commodities) as a smile parametrisation.
 
 ## Instant rough Heston
@@ -118,16 +120,16 @@ instead of one flat level. The curve is averaged onto 4 equal buckets of [0, T];
 same variance-swap level times a learnt correction exp(delta), where delta depends on the curve's shape through three
 orthonormal contrasts (slope, curvature, cubic) of log(xi_j / xi_bar). A flat curve gives the flat model exactly.
 The correction ensemble was trained on 8,192 Monte Carlo smiles with random curve shapes (bucket ratios up to about
-e^1.6 apart) and calibrated on 512 independent sets priced with 100,000 paths.
+e^1.6 apart) and calibrated on 384 independent sets priced with 60,000 paths.
 
-On an independent test set of 256 curve shapes priced with 100,000 paths each:
+On an independent test set of 192 curve shapes priced with 60,000 paths each:
 
 | | curve model | flat model at the same variance-swap level |
 |---|---|---|
-| Median abs. error (vol pts) | 0.057 | 0.223 |
-| 95th percentile (vol pts) | 0.356 | 1.673 |
+| Median abs. error (vol pts) | 0.052 | 0.197 |
+| 95th percentile (vol pts) | 0.353 | 1.733 |
 
-The 68%, 95% and 99% bands covered 68.3%, 94.6% and 99.3% (median 95% half-width 0.24 vol points). The labels' own
+The 68%, 95% and 99% bands covered 71.0%, 96.7% and 99.7% (median 95% half-width 0.28 vol points). The labels' own
 Monte Carlo noise is about 0.04 vol points. Curves steeper than the training range get a 422 with a pointer to the
 exact Monte Carlo route, `POST /v1/calibrate/rough-bergomi/curve`.
 
@@ -135,10 +137,10 @@ exact Monte Carlo route, `POST /v1/calibrate/rough-bergomi/curve`.
 
 Every instant response near the edge of the trained range (any parameter within 3% of its bound, or a strike in the
 outer 10% of the trained moneyness range) carries `near_edge` and an `advice` field. `POST /v1/audit/rough-bergomi`
-takes the same request and re-prices it with the exact simulation scheme the model was trained on (20,000 paths,
+takes the same request and re-prices it with a fresh simulation (hybrid scheme, 1,024 steps, 20,000 paths,
 conditional Monte Carlo with a control variate) in about a second, returning both implied vols, the difference and a
 per-strike verdict. The tolerance is the model's 95% band, the Monte Carlo error and a 0.1 vol pt allowance for the
-training labels' discretisation spread.
+audit's own time step.
 
 ## American puts (AI early-exercise premium)
 

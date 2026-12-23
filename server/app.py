@@ -78,10 +78,10 @@ class RoughBergomiRequest(Sampling):
     xi: float = Field(0.04, gt=0.0, le=4.0)
     S0: float = Field(1.0, gt=0.0)
     T: float = Field(1.0, gt=0.0, le=10.0)
-    n_steps: int = Field(64, ge=4, le=256)
+    n_steps: int = Field(256, ge=4, le=512)
     payoff: Literal["call", "put", "log"] = "call"
     strike: float = Field(1.0, gt=0.0)
-    features: Literal["signature", "hedge", "hybrid", "adapted", "adapted+hedge"] = "hybrid"
+    features: Literal["signature", "hedge", "hybrid", "adapted", "adapted+hedge"] = "adapted+hedge"
     level: int = Field(4, ge=1, le=6)
 
 
@@ -280,7 +280,7 @@ def instant_rough_bergomi(req: InstantRequest, info: dict = Depends(auth)):
     if edge:
         res["near_edge"] = edge
         res["advice"] = "close to the edge of the trained range: confirm with POST /v1/audit/rough-bergomi"
-    return {"model": "rbergomi-surrogate-v4", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
+    return {"model": "rbergomi-surrogate-v5", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2),
             "path_steps": cost}
 
 
@@ -411,7 +411,7 @@ def instant_rough_bergomi_greeks(req: InstantRequest, info: dict = Depends(auth)
         raise HTTPException(422, str(e) + " (/v1/price/rough-bergomi)")
     keys.charge(info["key_hash"], cost)
     res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
-    return {"model": "rbergomi-surrogate-v4", "payoff": req.payoff, **res,
+    return {"model": "rbergomi-surrogate-v5", "payoff": req.payoff, **res,
             "latency_ms": round(1000 * (time.perf_counter() - t0), 2), "path_steps": cost}
 
 
@@ -692,7 +692,7 @@ def demo_instant_smile(req: DemoRequest, request: Request):
     except ValueError as e:
         raise HTTPException(422, str(e))
     res = {k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in out.items()}
-    return {"model": "rbergomi-surrogate-v4", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2)}
+    return {"model": "rbergomi-surrogate-v5", **res, "latency_ms": round(1000 * (time.perf_counter() - t0), 2)}
 
 
 @app.get("/v1/usage")

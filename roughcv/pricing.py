@@ -33,7 +33,7 @@ def price(
     model: RoughBergomi,
     payoff: str = "call",
     strike: float = 1.0,
-    features: str = "hybrid",
+    features: str = "adapted+hedge",
     level: int = 4,
     n_fit: int = 20_000,
     n_test: int = 20_000,

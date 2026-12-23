@@ -194,7 +194,7 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <a class="btn" href="/playground">Open playground</a>
 </div>
 <div class="stats">
-<div class="stat"><b>0.019</b><span>vol pts median error of the AI model (MC label noise 0.023)</span></div>
+<div class="stat"><b>0.015</b><span>vol pts median error of the AI model on unseen parameters</span></div>
 <div class="stat"><b>95%</b><span>coverage of its 95% error band on unseen parameters</span></div>
 <div class="stat"><b>1,200x</b><span>fewer paths, Heston far out of the money</span></div>
 <div class="stat"><b>56x</b><span>fewer paths, American options, with a guaranteed price range</span></div>
@@ -208,7 +208,7 @@ footer{padding:28px 0 40px;border-top:1px solid var(--border);font-family:var(--
 <section id="demo">
 <div class="wrap">
 <h2>Instant rough Bergomi smile with calibrated 95% error bars</h2>
-<p class="muted">A neural surrogate trained on roughcv's own Monte Carlo returns a full implied-vol smile in under a millisecond of model time. Median error 0.019 vol points, below the 0.023 noise of the 200,000-path test labels; the 95% band covered 95.0% of 384 unseen parameter sets (H down to 0.02, vol of vol to 4, variance to 0.36 for crypto, correlation up to +0.5, maturities from 1 week). A rough Heston model is in the playground too. Move a slider, or try the out-of-range test: it refuses instead of extrapolating. No key needed.</p>
+<p class="muted">A neural surrogate trained on roughcv's own Monte Carlo returns a full implied-vol smile in under a millisecond of model time. Median error 0.015 vol points (95th percentile 0.15) on 256 unseen parameter sets priced with 200,000 paths and 2,048 steps; the 95% band covered 96.6% (H down to 0.02, vol of vol to 4, variance to 0.36 for crypto, correlation up to +0.5, maturities from 1 week). A rough Heston model is in the playground too. Move a slider, or try the out-of-range test: it refuses instead of extrapolating. No key needed.</p>
 <div class="demo-grid">
 <div class="panel" id="controls"></div>
 <div class="panel">

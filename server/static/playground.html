@@ -165,7 +165,7 @@ const ENDPOINTS = [
   {name: "Rough Bergomi Monte Carlo", method: "POST", path: "/v1/price/rough-bergomi", needsKey: true, fields: [
     ["H", "H", "num", 0.1, 0, 0.5], ["eta", "eta", "num", 1.9], ["rho", "rho", "num", -0.9], ["xi", "xi", "num", 0.04], ["T", "T", "num", 1], ["strike", "strike", "num", 1.0],
     ["payoff", "payoff", "select", "call", ["call", "put", "log"]], ["features", "features", "select", "adapted+hedge", ["adapted+hedge", "hybrid", "signature", "hedge", "adapted"]],
-    ["level", "level", "int", 3, 1, 6], ["n_steps", "n_steps", "int", 32, 4, 256], ["n_fit", "n_fit", "int", 8000], ["n_test", "n_test", "int", 8000]]},
+    ["level", "level", "int", 3, 1, 6], ["n_steps", "n_steps", "int", 128, 4, 512], ["n_fit", "n_fit", "int", 8000], ["n_test", "n_test", "int", 8000]]},
   {name: "Heston Monte Carlo", method: "POST", path: "/v1/price/heston", needsKey: true, fields: [
     ["kappa", "kappa", "num", 1.5], ["theta", "theta", "num", 0.04], ["sigma", "sigma", "num", 0.5], ["rho", "rho", "num", -0.7], ["v0", "v0", "num", 0.04], ["T", "T", "num", 1],
     ["strike", "strike", "num", 1.3], ["payoff", "payoff", "select", "call", ["call", "put"]], ["importance_sampling", "importance_sampling", "select_bool", true, [true, false]],

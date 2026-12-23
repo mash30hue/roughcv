@@ -12,3 +12,4 @@ surrogate/*.npz
 surrogate/*.npy
 live/out/
 surrogate/*.log
+surrogate/*.so
