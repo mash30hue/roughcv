@@ -59,7 +59,7 @@ on 256 unseen parameter sets priced with 200,000 paths and 2,048 time steps. Out
 extrapolated. Details: [docs/instant.md](docs/instant.md); training code in `surrogate/`.
 
 The same model gives exact **Greeks** (`/v1/instant/rough-bergomi/greeks`; checked against Monte
-Carlo bump-and-reprice) and **calibration to your own option quotes** in about a second
+Carlo bump-and-reprice) and **calibration to your own option quotes** in a second or two
 (`/v1/calibrate/rough-bergomi`, or `roughcv.calibrate.calibrate(quotes)`), with a profile-likelihood
 interval for H and per-quote diagnostics: [docs/calibration.md](docs/calibration.md). The home page
 fits it every hour to world index, commodity and crypto option smiles (`live/`).
