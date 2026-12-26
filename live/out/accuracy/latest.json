@@ -1,0 +1,32 @@
+{
+ "date_utc": "2026-12-26",
+ "seed": 20261226,
+ "sets_per_model": 40,
+ "models": {
+  "rough_bergomi": {
+   "n_points": 360,
+   "median_err_vol_pts": 0.0298,
+   "p95_err_vol_pts": 0.176,
+   "max_err_vol_pts": 0.4467,
+   "coverage95_pct": 99.2,
+   "seconds": 16.0
+  },
+  "rough_bergomi_curve": {
+   "n_points": 360,
+   "median_err_vol_pts": 0.0502,
+   "p95_err_vol_pts": 0.2446,
+   "max_err_vol_pts": 1.0066,
+   "coverage95_pct": 98.3,
+   "seconds": 15.9
+  },
+  "rough_heston": {
+   "n_points": 245,
+   "median_err_vol_pts": 0.0115,
+   "p95_err_vol_pts": 0.0455,
+   "max_err_vol_pts": 0.0771,
+   "coverage95_pct": 98.0,
+   "seconds": 0.6
+  }
+ },
+ "note": "Fresh random parameters every day inside each model's trained range; reference = exact pricer. Coverage = share of points inside the 95% band (plus Monte Carlo error for the MC references)."
+}
